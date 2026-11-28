@@ -34,11 +34,11 @@ in {
           }}
 
 	  cmd dragon %{{
-	    ${pkgs.xdragon}/bin/dragon $f
+	    ${pkgs.dragon-drop}/bin/dragon $f
 	  }}
 
 	  cmd dragall %{{
-	    ${pkgs.xdragon}/bin/dragon --all $fx
+	    ${pkgs.dragon-drop}/bin/dragon --all $fx
 	  }}
 
           # fzf with ripgrep
@@ -114,7 +114,7 @@ in {
       home.packages = with pkgs; [
         chafa
 	# pdf utils
-        poppler_utils 
+        poppler-utils 
       ];
     };
 }

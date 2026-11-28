@@ -62,9 +62,9 @@ in
       gnumake
 
       # Web dev
-      nodePackages.typescript-language-server
+      typescript-language-server
       nodejs
-      nodePackages.tailwindcss
+      tailwindcss
 
       # Elm
       elmPackages.elm-language-server
@@ -88,16 +88,19 @@ in
     programs.neovim = {
       enable = true;
       defaultEditor = true;
+      #these two are default changes...
+      withRuby = false;
+      withPython3 = false;
       plugins = with pkgs.vimPlugins; [
         vim-nix
         #dependencies
         plenary-nvim
         nvim-lspconfig
         cmp-nvim-lsp
-        rust-tools-nvim
         markdown-preview-nvim
         {
           plugin = onehalf;
+          type = "viml";
           config = ''
             set background=dark
             colorscheme onehalfdark
@@ -110,11 +113,13 @@ in
         }
         {
           plugin = impatient-nvim;
-          config = "lua require('impatient')";
+          type = "lua";
+          config = "require('impatient')";
         }
         {
           plugin = lualine-nvim;
-          config = "lua require('lualine').setup()";
+          type = "lua";
+          config = "require('lualine').setup()";
         }
         {
           plugin = telescope-nvim;
@@ -124,11 +129,13 @@ in
 
         {
           plugin = indent-blankline-nvim;
-          config = "lua require('ibl').setup()";
+          type = "lua";
+          config = "require('ibl').setup()";
         }
         {
           plugin = comment-nvim;
-          config = "lua require('Comment').setup()";
+          type = "lua";
+          config = "require('Comment').setup()";
         }
         cmp-path
         cmp-buffer
@@ -142,8 +149,14 @@ in
           config = builtins.readFile (./remaps/lsp-zero.lua);
         }
         {
-            plugin = vimtex;
-            config = builtins.readFile (./remaps/vimtex.vim);
+          plugin = rustaceanvim;
+          type = "lua";
+          config = builtins.readFile (./remaps/rustaceanvim.lua);
+        }
+        {
+          plugin = vimtex;
+          type = "viml";
+          config = builtins.readFile (./remaps/vimtex.vim);
         }
         cmp-vimtex
         {

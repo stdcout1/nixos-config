@@ -11,10 +11,9 @@ in
       enable = true;
       settings = {
         main = {
-          font = "JetBrainsMono Nerd Font:size=11";
+          font = "JetBrainsMono Nerd Font:size=11, Kawkab Mono:size=11";
         };
-        cursor.color = "dcdfe4 a3b3cc";
-        colors = {
+        colors-dark = {
           # cursor = "dcdfe4";
           foreground = "dcdfe4";
           background = "000000"; # emo black

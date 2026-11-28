@@ -29,6 +29,7 @@
     # rmapi.enable = true;
     hyprlock.enable = true;
     hypridle.enable = true;
+    pi.enable = true;
 
   };
 }

@@ -12,7 +12,7 @@ in
       settings = {
         main = {
           terminal = getExe pkgs.foot;
-          font = "JetBrainsMono Nerd Font:size=12";
+          font = "JetBrainsMono Nerd Font:size=12, Kawkab Mono:size=12";
           horizontal-pad = 20;
           vertical-pad = 20;
           inner-pad = 0;

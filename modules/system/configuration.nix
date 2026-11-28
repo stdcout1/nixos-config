@@ -39,9 +39,9 @@
   # services.xserver.enable = true;
 
   # Other programs
+  programs.nix-ld.enable = true;
 
 
-  programs.light.enable = true;
 
 
   services.gnome.gnome-keyring.enable = true; #for git auth
@@ -52,7 +52,7 @@
     enable = true;
     settings = {
       default_session = {
-        command = "${pkgs.greetd.tuigreet}/bin/tuigreet --time --cmd niri-session";
+        command = "${pkgs.tuigreet}/bin/tuigreet --time --cmd niri-session";
         user = "nasir";
       };
     };
@@ -96,12 +96,13 @@
   # List packages installed in system profile. To search, run:
   # $ nix search wget
   environment.systemPackages = with pkgs; [
+    brightnessctl
     dunst
     libnotify
     wl-clipboard
     playerctl
     jq
-    greetd.tuigreet
+    tuigreet
     cachix # maybe we install at user levl?
   ];
 
@@ -115,7 +116,73 @@
     fira-code
     font-awesome
     nerd-fonts.jetbrains-mono
+    kawkab-mono-font # arabic fallback
   ];
+
+  # Kawkab Mono is the arabic fallback for the mono fonts this config actually
+  # uses (foot, fuzzel, waybar, dunst, rofi, hyprlock). It is deliberately *not*
+  # a global arabic preference: sans/serif arabic text keeps DejaVu/Noto.
+  #   * a mono family request that asks for arabic (lang=ar) resolves to Kawkab;
+  #   * the mono families get Kawkab Mono appended weakly, so it is tried after
+  #     the latin glyphs of JetBrains Mono but before DejaVu in the fallback list.
+  fonts.fontconfig = {
+    defaultFonts.monospace = [
+      "JetBrainsMono Nerd Font"
+      "Kawkab Mono"
+    ];
+    localConf = ''
+      <?xml version="1.0"?>
+      <!DOCTYPE fontconfig SYSTEM "urn:fontconfig:fonts.dtd">
+      <fontconfig>
+        <match target="pattern">
+          <test name="lang" compare="contains">
+            <string>ar</string>
+          </test>
+          <test name="family" compare="eq" ignore-blanks="true">
+            <string>monospace</string>
+          </test>
+          <edit name="family" mode="prepend" binding="strong">
+            <string>Kawkab Mono</string>
+          </edit>
+        </match>
+        <match target="pattern">
+          <test name="lang" compare="contains">
+            <string>ar</string>
+          </test>
+          <test name="family" compare="eq" ignore-blanks="true">
+            <string>DejaVu Sans Mono</string>
+          </test>
+          <edit name="family" mode="prepend" binding="strong">
+            <string>Kawkab Mono</string>
+          </edit>
+        </match>
+        <match target="pattern">
+          <test name="family" compare="eq" ignore-blanks="true">
+            <string>JetBrainsMono Nerd Font</string>
+          </test>
+          <edit name="family" mode="append" binding="weak">
+            <string>Kawkab Mono</string>
+          </edit>
+        </match>
+        <match target="pattern">
+          <test name="family" compare="eq" ignore-blanks="true">
+            <string>JetBrainsMono Nerd Font Mono</string>
+          </test>
+          <edit name="family" mode="append" binding="weak">
+            <string>Kawkab Mono</string>
+          </edit>
+        </match>
+        <match target="pattern">
+          <test name="family" compare="eq" ignore-blanks="true">
+            <string>monospace</string>
+          </test>
+          <edit name="family" mode="append" binding="weak">
+            <string>Kawkab Mono</string>
+          </edit>
+        </match>
+      </fontconfig>
+    '';
+  };
 
   nix = {
     settings.allowed-users = [ "nasir" ];
@@ -130,6 +197,9 @@
     enable = true;
     setSocketVariable = true;
   };
+
+  # i was told to add this..
+  environment.pathsToLink = [ "/share/applications" "/share/xdg-desktop-portal" ];
 
 
   # Some programs need SUID wrappers, can be configured further or are

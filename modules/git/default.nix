@@ -10,9 +10,9 @@ in
     ];
     programs.git = {
       enable = true;
-      userName = "nasir";
-      userEmail = "nasirkhimani@gmail.com";
-      extraConfig = {
+      settings = {
+        user.name = "nasir";
+        user.email = "nasirkhimani@gmail.com";
         credential.helper = "${
           pkgs.git.override { withLibsecret = true; }
         }/bin/git-credential-libsecret";

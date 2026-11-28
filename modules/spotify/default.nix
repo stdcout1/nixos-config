@@ -2,7 +2,7 @@
 with lib;
 let
   cfg = config.modules.spotify;
-  spicePkgs = inputs.spicetify-nix.legacyPackages.${pkgs.system};
+  spicePkgs = inputs.spicetify-nix.legacyPackages.${pkgs.stdenv.hostPlatform.system};
   blackout = pkgs.fetchFromGitHub {
     owner = "spicetify";
     repo = "spicetify-themes";

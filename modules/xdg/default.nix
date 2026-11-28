@@ -7,6 +7,7 @@ in {
   options.modules.xdg = { enable = mkEnableOption "xdg"; };
   config = mkIf cfg.enable {
     xdg.portal.config.common.default = "*";
+    xdg.userDirs.setSessionVariables = true;
     xdg.userDirs = {
       enable = true;
       documents = "$HOME/stuff/documents/";

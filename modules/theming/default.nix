@@ -19,6 +19,8 @@ in
 
     gtk.enable = true;
 
+    gtk.gtk4.theme = config.gtk.theme;
+
 
     qt.style.name = "adwaita-dark";
 

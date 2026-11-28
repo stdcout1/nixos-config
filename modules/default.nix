@@ -40,5 +40,6 @@
     #programming
     ./jetbrains
     ./nvim
+    ./pi
   ];
 }

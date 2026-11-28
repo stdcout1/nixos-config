@@ -29,6 +29,7 @@
 
     niri.url = "github:sodiboo/niri-flake";
 
+    pi.url = "github:lukasl-dev/pi.nix";
 
   };
 

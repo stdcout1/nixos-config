@@ -18,16 +18,25 @@
     }
   ];
 
-  services.logind.lidSwitch = "suspend-then-hibernate";
-  # Hibernate on power button pressed
-  services.logind.powerKey = "hibernate";
-  services.logind.powerKeyLongPress = "poweroff";
+  services.logind.settings.Login = {
+      HandleLidSwitch = "suspend-then-hibernate";
+      HandlePowerKey = "hibernate";
+      HandlePowerKeyLongPress = "poweroff";
+  };
+  # services.logind.lidSwitch = "suspend-then-hibernate";
+  # # Hibernate on power button pressed
+  # services.logind.powerKey = "hibernate";
+  # services.logind.powerKeyLongPress = "poweroff";
 
   # Define time delay for hibernation
-  systemd.sleep.extraConfig = ''
-    HibernateDelaySec=30m
-    SuspendState=mem
-  '';
+  # systemd.sleep.extraConfig = ''
+  #   HibernateDelaySec=30m
+  #   SuspendState=mem
+  # '';
+  systemd.sleep.settings.Sleep = {
+      HibernateDelaySec = "30m";
+      SuspendState = "mem";
+  };
 
 
   # Enable OpenGL
@@ -53,8 +62,8 @@
     "steam-original"
     "steam-unwrapped"
     "idea-ultimate"
-    "stremio-shell"
     "stremio-server"
+    "stremio-linux-shell"
   ];
 
 }

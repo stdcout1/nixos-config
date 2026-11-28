@@ -59,7 +59,7 @@ in
   # options.desktop = { enable = mkEnableOption "desktop"; }; #enable desktop mode for niri
   config = mkIf cfg.enable {
     home.packages = with pkgs; [
-      swww
+      awww
       xwayland-satellite
     ];
     programs.niri = {
@@ -67,9 +67,9 @@ in
       settings = {
         spawn-at-startup = [
           { command = [ "hypridle" ]; }
-          { command = [ "swww-daemon" ]; }
+          { command = [ "awww-daemon" ]; }
           { command = [ "adthand-dameon" ]; }
-          { command = [ "swww-randomize" "$HOME/flake/pics" ]; }
+          { command = [ "awww-randomize" "$HOME/flake/pics" ]; }
           { command = [ "waybar" ]; }
           { command = [ "dunst" ]; }
           { command = [ "xwayland-satellite" ]; }
@@ -150,9 +150,9 @@ in
 
               "Mod+O".action = toggle-overview;
 
-              "Print".action = screenshot;
+              "Print".action.screenshot = [];
               "Mod+Shift+S".action.screenshot-screen = [ ];
-              "Mod+Print".action = screenshot-window;
+              "Mod+Print".action.screenshot-window = [];
 
               "Mod+Insert".action = set-dynamic-cast-window;
               "Mod+Shift+Insert".action = set-dynamic-cast-monitor;
@@ -162,8 +162,8 @@ in
               "XF86AudioLowerVolume".action = sh "wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-";
               "XF86AudioMute".action = sh "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle";
 
-              "XF86MonBrightnessUp".action = sh "light -A 10";
-              "XF86MonBrightnessDown".action = sh "light -U 10";
+              "XF86MonBrightnessUp".action = sh "brightnessctl set +10%";
+              "XF86MonBrightnessDown".action = sh "brightnessctl set -10%";
 
               "XF86AudioPlay".action = sh ''playerctl --player playerctld play-pause'';
 
