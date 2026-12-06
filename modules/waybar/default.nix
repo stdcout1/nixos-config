@@ -1,9 +1,13 @@
-{ pkgs, lib, inputs, config, ... }:
+{ pkgs, lib, inputs, config, osConfig, ... }:
 
 with lib;
 let
   cfg = config.modules.waybar;
   adthand = inputs.adthand.packages.${pkgs.stdenv.system}.default;
+  # waybar ships a workspaces module per compositor, and the wrong one stays
+  # permanently empty instead of erroring.
+  workspacesModule =
+    if osConfig.system.compositor == "niri" then "niri/workspaces" else "hyprland/workspaces";
 
 in
 {
@@ -22,8 +26,9 @@ in
           #   "eDP-1"
           # ];
 
-          modules-left = [ "custom/logo" "hyprland/workspaces" ];
-          modules-right = [ "custom/adthand" "network" "clock" "tray" "pulseaudio" "battery" ];
+          modules-left = [ "custom/logo" workspacesModule ];
+          modules-right = [ "custom/adthand" "network" "clock" "tray" "pulseaudio" ]
+            ++ optional (!config.desktop.enable) "battery";
 
           "custom/logo" = {
             format = "";
@@ -44,7 +49,7 @@ in
             on-click = "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle";
           };
 
-          "hyprland/workspaces" = {
+          ${workspacesModule} = {
             on-click = "activate";
           };
 
@@ -53,7 +58,8 @@ in
             format = "{:%a %m/%d %I:%M}";
           };
 
-          "battery" = {
+          # the desktop has no battery; an always-empty module looks broken
+          battery = mkIf (!config.desktop.enable) {
             tooltip = false;
           };
 

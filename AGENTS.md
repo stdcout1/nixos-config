@@ -1,0 +1,145 @@
+# AGENTS.md
+
+Personal NixOS + Home Manager flake for two machines:
+
+- `laptop` — Framework 12th-gen Intel, 2x scale on eDP-1
+- `desktop` — Intel iGPU disabled + NVIDIA RTX 4070 SUPER, DP-2 + HDMI-A-1
+
+Everything user-facing is Home Manager; NixOS config is only hardware/services/security.
+`main` is stale. **`niri` is the integration branch**; `compositor-selection` is the branch
+that makes the compositor a per-host choice (see Branches).
+
+## Quick commands
+
+```bash
+nix flake check --no-build                      # eval both hosts (fast gate)
+nix build --dry-run .#nixosConfigurations.laptop # eval + resolve closure
+nixos-rebuild switch --flake .#laptop           # apply locally
+sudo nixos-rebuild switch --flake .#desktop --target-host root@desktop --build-host localhost
+```
+
+`nix flake check` passing does **not** mean the config is right — it only proves it evaluates.
+Two cheap checks that catch real mistakes:
+
+```bash
+# render a compositor config and let the real parser judge it
+nix eval --raw --impure --expr 'let f = builtins.getFlake (toString ./.); in
+  f.nixosConfigurations.laptop.config.home-manager.users.nasir.wayland.windowManager.hyprland.extraConfig' > /tmp/hypr.conf
+HYPR_CONFIG_DIR=/tmp /nix/store/*hyprland-0.55.4/bin/.Hyprland-wrapped --verify-config -c /tmp/hypr.conf
+
+# niri validates the generated KDL
+nix eval --raw --impure --expr 'let f = builtins.getFlake (toString ./.); in
+  f.nixosConfigurations.desktop.config.home-manager.users.nasir.programs.niri.finalConfig' | niri validate
+```
+
+New files must be `git add`ed before any `nix` command — the flake is `git+file://` and Nix
+refuses to see untracked paths ("Path ... is not tracked by Git").
+
+## Layout
+
+```
+flake.nix                 inputs + mkSystem + nixosConfigurations.{laptop,desktop}
+hosts/<host>/system.nix   system.compositor = "niri" | "hyprland"
+hosts/<host>/user.nix     config.desktop.enable, compositor module, config.modules.*.enable
+hosts/<host>/hardware-configuration.nix   generated, UUIDs, imports ./oddities.nix
+hosts/<host>/oddities.nix hand-written machine quirks (unfree, kernel params, nvidia, sleep)
+modules/default.nix       host-agnostic module import list (./desktop first)
+modules/desktop/          shared session glue: desktop.enable, wallpaperDir, sessionCommands,
+                          cross-module assertions, awww/awww-randomize
+modules/system/default.nix   system.compositor option + the compositor→NixOS wiring
+modules/system/configuration.nix   shared NixOS config (boot, net, pipewire, fonts, nix settings)
+modules/niri/             programs.niri.settings (KDL schema API), binds helper
+modules/hyprland/         hyprland home config; binds mirror modules/niri/default.nix
+modules/nix/              user-level nix client (distributed builds to the other host)
+modules/waybar/, modules/scripts/, modules/xdg/, modules/theming/, ...
+```
+
+Conventions:
+
+- A module exposes exactly `options.modules.<name>.enable = mkEnableOption "<name>";`.
+- Host differences belong in `hosts/<host>/*`, not in `if hostname == "..."` inside shared modules.
+- New module → add `./name` to `modules/default.nix`, then enable it in the host `user.nix`.
+- Use `programs.niri.settings` (typed/validated), not `programs.niri.config` raw KDL.
+
+## Compositor selection (one, never both)
+
+`hosts/<host>/system.nix` sets `system.compositor`; `hosts/<host>/user.nix` enables the
+matching home module. Both are needed: `modules/desktop/default.nix` asserts they agree, so
+enabling both modules or setting a compositor with no module fails eval with a readable message.
+
+The compositor module owns its dependencies — hosts never wire these themselves:
+
+| | niri | hyprland |
+|---|---|---|
+| NixOS module | `programs.niri.enable` (niri-flake) | `programs.hyprland.enable` (nixpkgs) |
+| Portal | `xdg-desktop-portal-gnome` | `xdg-desktop-portal-hyprland` |
+| Session cmd (greetd) | `niri-session` | `start-hyprland` |
+| XWayland | `xwayland-satellite` (spawned by niri module) | built in (`programs.hyprland.xwayland.enable`) |
+| Idle/brightness-off | `niri msg action power-off-monitors` | `hyprctl dispatch dpms off` |
+| Bar workspaces | `niri/workspaces` | `hyprland/workspaces` |
+
+The locker (`hyprlock`) and idler (`hypridle`) are shared; both are picked from
+`osConfig.system.compositor` inside their modules. `modules/hypridle` generates the config
+instead of shipping a static file, precisely because the dpms command differs per compositor.
+
+## Known traps (verified, do not "fix" blindly)
+
+1. **Hyprland keybinds mirror Niri, not hyprland defaults.** `modules/hyprland/hyprland.conf`
+   carries a `# niri: <chord> <action>` comment on almost every bind. Keep the two in sync:
+   changing a bind in `modules/niri/default.nix` means changing the mirrored line too.
+2. **Hyprland has no column model.** Niri's columns/tabs map onto hyprland *groups*
+   (`togglegroup`, `moveintogroup`, `moveoutofgroup`, `changegroupactive`), and sizing maps onto
+   master-layout `layoutmsg` (`orientationcycle`, `splitratio`, `swapwithmaster`). A few niri
+   actions are intentionally unbound under hyprland (overview→scratchpad, column-last,
+   `set-window-height`, shortcut-inhibit) and say so in a comment.
+3. **`gestures:workspace_swipe*` was removed in hyprland 0.55.4** — `--verify-config` rejects it.
+   The equivalent is `gesture = 3, horizontal, workspace`. `focusmaster` is a `layoutmsg`
+   parameter, not a dispatcher (`bind = ..., focusmaster` fails verification).
+4. **Hyprland needs `configType = "hyprlang"`.** Home Manager's default flips to `"lua"` at
+   `home.stateVersion` 26.05; `modules/hyprland/default.nix` pins hyprlang so the config format
+   cannot silently change.
+5. **Do not enable nixpkgs `programs.hyprlock`** — it force-enables the nixpkgs `hypridle`
+   service. `security.pam.services.hyprlock.text = "auth include login"` is set by hand instead.
+6. **`waybar`'s workspace module is chosen from `osConfig.system.compositor`**, and the battery
+   module is laptop-only. waybar binaries are wrappers — grep `bin/.waybar-wrapped`, not `bin/waybar`.
+7. **`awww-randomize` lives in `modules/desktop/`** (it was in the hyprland module while niri
+   used it). It needs `wallpaperDir` to contain images: an empty dir used to spin at 100% CPU,
+   now it sleeps `INTERVAL` between attempts.
+8. **`hosts/desktop/oddities.nix` and `nixos-hardware`'s `common-gpu-intel-disable` both
+   blacklist i915** — harmless, redundant.
+9. **Dead files**: `modules/system/hardware-configuration.nix`, `modules/waybar/{config,style.css}`,
+   `tex/tex.nix`, `hosts/desktop/virt.nix`, `hosts/desktop/wlroots-nvidia.patch`.
+10. **`/etc/nixos/configuration.nix` is a stale 2023 copy.** Do not edit it; the flake is the
+    source of truth.
+11. `system.stateVersion = "23.05"` in `modules/system/configuration.nix` while the running
+    system is 26.11 — leave stateVersion alone unless doing an explicit migration.
+12. **`nix build .#nixosConfigurations.<host>` fails** with `'...type' is not a string but a set`.
+    Use `nix build --impure --expr '...(getFlake (toString ./.)).nixosConfigurations.<host>.config.system.build.toplevel'`
+    or plain `nixos-rebuild`.
+
+## Branches
+
+- `niri` — integration branch, build here, PR/merge here.
+- `compositor-selection` — branch off `niri`: `system.compositor`, `modules/desktop`, the
+  `modules/nix` client module, desktop niri outputs/workspaces, and the hyprland bind mirror.
+- `main` — behind (`acdf4b5`), a strict ancestor of `niri`.
+- `origin/main` — has exactly one commit (`02fcfb0`, `modules/hyprland/hyprland_desktop.conf`)
+  not in `niri`. That is the only main-side work to port.
+- `origin/desktop`, `origin/desktop-wip` — ancestors of `niri`; their content (nvidia, steam,
+  minecraft, `config.desktop.enable`) is already on `niri`. **Do not merge them** — they predate
+  the niri rewrite and would reintroduce `hardware.opengl`, `sound.enable`, Hyprland greetd, etc.
+
+## Verification checklist before proposing a change
+
+```bash
+nix flake check --no-build
+nix eval --raw --impure --expr 'let f = builtins.getFlake (toString ./.); in
+  f.nixosConfigurations.desktop.config.home-manager.users.nasir.programs.niri.finalConfig' | niri validate
+```
+
+Assertions are the fastest way to prove compositor wiring is coherent — deliberately break a
+host (`--impure --expr` with `extendModules` + `mkForce`) and check the error message names the
+real problem before trusting the happy path.
+
+Rendering bugs are invisible here: `nix flake check` and `niri validate` only prove the config
+parses, not that an output name or lid switch exists on that machine.

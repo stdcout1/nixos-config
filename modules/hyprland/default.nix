@@ -1,25 +1,38 @@
-{ inputs, pkgs, lib, config, ... }:
+{ pkgs, lib, config, ... }:
 
 with lib;
 
 let
   cfg = config.modules.hyprland;
-  awww-randomize = pkgs.writeShellScriptBin "awww-randomize" ''${builtins.readFile ./awww-randomize.sh}'';
 in
 {
   options.modules.hyprland = { enable = mkEnableOption "hyprland"; };
-  options.desktop = { enable = mkEnableOption "desktop"; }; #enable desktop mode for hyprland
   config = mkIf cfg.enable {
-    home.packages = with pkgs; [
-      awww
-      wl-clipboard
-      awww-randomize
-    ];
+    # The compositor module owns everything the session needs, so hosts only
+    # enable one module instead of wiring portal/polkit/keyring themselves.
     wayland.windowManager.hyprland = {
       enable = true;
       systemd.enable = true;
-      extraConfig = builtins.readFile (if config.desktop.enable then ./hyprland_desktop.conf else ./hyprland.conf);
+
+      # hyprland still defaults to hyprlang on this home-manager version; pin it
+      # so a stateVersion bump cannot silently rewrite the config format.
+      configType = "hyprlang";
+
+      settings.exec-once = map (command: escapeShellArgs command) config.desktop.sessionCommands;
+
+      # The shared body carries every keybind; the per-machine files only add
+      # hardware that the other host does not have (monitors/nvidia, lid switch).
+      extraConfig =
+        builtins.readFile ./hyprland.conf
+        + optionalString config.desktop.enable (builtins.readFile ./hyprland_desktop.conf)
+        + optionalString (!config.desktop.enable) (builtins.readFile ./hyprland_laptop.conf);
     };
-    #home.file.".config/hypr/hyprland.conf".source = ./hyprland.conf;
+
+    # hypridle's hyprland listener needs hyprctl on its service PATH.
+    home.packages = [ pkgs.hyprland ];
+
+    # The NixOS side (programs.hyprland.enable, portal, xwayland, greetd) is
+    # wired from modules/system/configuration.nix via system.compositor. XWayland
+    # comes from hyprland itself, so niri's xwayland-satellite is not shared.
   };
 }

@@ -2,13 +2,22 @@
 
 {
   imports = [ ../../modules/default.nix ];
+
+  # Desktop: two external monitors, no lid, no fingerprint, nvidia.
   config.desktop.enable = true;
+
   config.modules = {
+    # compositor -- pick exactly one, see modules/desktop/default.nix
+    niri.enable = true;
+    # hyprland.enable = true;
+
+    # the session itself (started by both compositors)
+    hyprlock.enable = true;
+    hypridle.enable = true;
+
     # gui
     firefox.enable = true;
     dunst.enable = true;
-    # hyprland.enable = true;
-    niri.enable = true;
     # rofi-wayland.enable = true;
     fuzzel.enable = true;
     waybar.enable = true;
@@ -28,7 +37,5 @@
     stremio.enable = true;
     steam.enable = true;
     minecraft.enable = true;
-    hyprlock.enable = true;
-    
   };
 }

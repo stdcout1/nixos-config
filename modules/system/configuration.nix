@@ -5,6 +5,8 @@
 { config, pkgs, lib, ... }:
 
 {
+  imports = [ ./default.nix ];
+
   # Use the systemd-boot EFI boot loader.
   boot.loader.systemd-boot.enable = true;
   boot.loader.efi.canTouchEfiVariables = true;
@@ -45,14 +47,24 @@
 
 
   services.gnome.gnome-keyring.enable = true; #for git auth
-  security.pam.services.hyprlock.text = "auth include login"; # for hyprlock
 
+  # hyprlock is the locker for both compositors, so its pam service is always
+  # defined. nixpkgs' programs.hyprlock would also force-enable the nixpkgs
+  # hypridle service, which this repo manages itself in modules/hypridle.
+  security.pam.services.hyprlock.text = "auth include login";
+
+  # Compositor selection lives in modules/system/default.nix; each branch wires
+  # the NixOS side of that session (portal, polkit, xwayland, session package).
+  programs.niri.enable = config.system.compositor == "niri";
+  programs.hyprland.enable = config.system.compositor == "hyprland";
 
   services.greetd = {
     enable = true;
     settings = {
       default_session = {
-        command = "${pkgs.tuigreet}/bin/tuigreet --time --cmd niri-session";
+        command =
+          "${pkgs.tuigreet}/bin/tuigreet --time --cmd "
+          + (if config.system.compositor == "niri" then "niri-session" else "start-hyprland");
         user = "nasir";
       };
     };
