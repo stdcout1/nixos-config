@@ -11,12 +11,15 @@ in
     wayland.windowManager.hyprland = {
       enable = true;
       systemd.enable = true;
-      configType = "hyprlang";
-      settings.exec-once = map (command: escapeShellArgs command) config.desktop.sessionCommands;
+      configType = "lua";
       extraConfig =
-        builtins.readFile ./hyprland.conf
-        + optionalString config.desktop.enable (builtins.readFile ./hyprland_desktop.conf)
-        + optionalString (!config.desktop.enable) (builtins.readFile ./hyprland_laptop.conf);
+        builtins.readFile ./hyprland.lua
+        + optionalString config.desktop.enable (builtins.readFile ./hyprland_desktop.lua)
+        + optionalString (!config.desktop.enable) (builtins.readFile ./hyprland_laptop.lua)
+        + ''
+          hl.on("hyprland.start", function()
+          ${concatMapStrings (command: "  hl.exec_cmd(${builtins.toJSON (escapeShellArgs command)})\n") config.desktop.sessionCommands}end)
+        '';
     };
 
     home.packages = [ pkgs.hyprland ];

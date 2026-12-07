@@ -130,7 +130,7 @@ hardware validation, not configuration.
       gets `DP-1 { 1920x1080@144, position x=-1920 }` and `HDMI-A-1 { 1920x1080@144, x=0 }`,
       no lid handler. Verified by diffing `programs.niri.finalConfigFile` laptop vs desktop.
 - [x] Workspace→output mapping: `workspace "2" → DP-1`, `workspace "3" → HDMI-A-1`
-      (niri's first *used* workspace is 2, matching `Mod+1`). `hyprland_desktop.conf` pairs
+      (niri's first *used* workspace is 2, matching `Mod+1`). `hyprland_desktop.lua` pairs
       the same two monitors.
 - [x] `niri/workspaces` instead of `hyprland/workspaces`, chosen from
       `osConfig.system.compositor`.
@@ -164,37 +164,39 @@ hardware validation, not configuration.
 
 ### Hyprland — kept as the alternate compositor
 
-- [x] `modules/hyprland/hyprland.conf` mirrors `modules/niri/default.nix`; verified with
+- [x] `modules/hyprland/hyprland.lua` mirrors `modules/niri/default.nix`; verified with
       `Hyprland --verify-config` (`config ok`), not just eval. No in-file markers, so read
       both files side by side. Mapping:
 
 | niri | hyprland |
 |---|---|
 | `Mod+1..9` workspace 2..10, `Mod+0` workspace 11 | same numbers |
-| `Mod+Shift+N` / `Mod+Ctrl+N` move window to workspace N+1 | `movetoworkspace` |
-| `Mod+Ctrl+arrows` focus monitor | `focusmonitor l/r/u/d` |
-| `Mod+Shift+Ctrl+arrows` move window to monitor | `movewindow mon:<dir>` |
-| `Mod+Space` tabbed column | `togglegroup` |
-| `Mod+Comma` / `Mod+Period` consume/expel | `moveintogroup l` / `moveoutofgroup` |
-| `Mod+Tab` / `Mod+Shift+Tab` | `changegroupactive f/b` |
-| `Mod+R` preset width | `layoutmsg orientationcycle` (master has no width presets) |
-| `Mod+C` center column | `centerwindow 1` |
-| `Mod+Minus/Plus` width ±10 % | `layoutmsg splitratio ±0.1` |
-| `Mod+Shift+Minus/Plus` height ±10 % | `layoutmsg swapwithmaster` (no per-window height) |
-| `Mod+F` maximize | `fullscreen 1`; `Mod+Shift+F` → `fullscreen 0` |
+| `Mod+Shift+N` / `Mod+Ctrl+N` move window to workspace N+1 | `hl.dsp.window.move({ workspace = ... })` |
+| `Mod+Ctrl+arrows` focus monitor | `hl.dsp.focus({ monitor = "l/r/u/d" })` |
+| `Mod+Shift+Ctrl+arrows` move window to monitor | `hl.dsp.window.move({ monitor = "l/r/u/d" })` |
+| `Mod+Space` tabbed column | `hl.dsp.group.toggle()` |
+| `Mod+Comma` / `Mod+Period` consume/expel | `hl.dsp.window.move({ into_group = "left" })` / `{ out_of_group = true }` |
+| `Mod+Tab` / `Mod+Shift+Tab` | `hl.dsp.group.next()` / `hl.dsp.group.prev()` |
+| `Mod+R` preset width | `hl.dsp.layout("orientationcycle ...")` (master has no width presets) |
+| `Mod+C` center column | `hl.dsp.window.center()` |
+| `Mod+Minus/Plus` width ±10 % | `hl.dsp.layout("splitratio ±0.1")` |
+| `Mod+Shift+Minus/Plus` height ±10 % | `hl.dsp.layout("swapwithmaster")` (no per-window height) |
+| `Mod+F` maximize | `hl.dsp.window.fullscreen({ mode = "maximized", action = "set" })`; `Mod+Shift+F` → `mode = "fullscreen"` |
 | `Mod+V` floating, `Mod+Q` close, `Mod+Shift+M` quit | same |
 | `Mod+L` lock, `Mod+T` foot, `Mod+D` fuzzel, `Mod+S` zathura | same |
 | `Print` / `Mod+Print` / `Mod+Shift+S` | `screenshot copysave output/active/screen` |
-| `Mod+Shift+P` power off monitors | `exec hyprctl dispatch dpms off` |
+| `Mod+Shift+P` power off monitors | `hl.dsp.dpms({ action = "off" })` |
 | media keys (wpctl / playerctl / brightnessctl) | same |
-| `Mod+O` overview | not in niri: `togglespecialworkspace` (scratchpad) |
-| `Mod+Ctrl+Home/End` column first/last | `Mod+Home` → `layoutmsg focusmaster`; `End` unbound |
+| `Mod+O` overview | not in niri: `hl.dsp.workspace.toggle_special()` (scratchpad) |
+| `Mod+Ctrl+Home/End` column first/last | `Mod+Home` → `hl.dsp.layout("focusmaster")`; `End` unbound |
 | `Mod+Shift+Escape`, `set-window-height`, dynamic cast | unbound under hyprland |
 
 - [x] Removed the duplicate `Mod+R` bind and the stale full-config `hyprland_desktop.conf`
       that had drifted into a second source of truth for every bind.
-- [x] `gestures:workspace_swipe*` (removed in hyprland 0.55.4) replaced with
-      `gesture = 3, horizontal, workspace`; `focusmaster` moved to `layoutmsg`.
+- [x] Migrated to Hyprland 0.57 Lua: `modules/hyprland/hyprland.lua` replaces the old
+      `hyprland.conf`; `configType = "lua"`; desktop/laptop Lua fragments are appended by
+      `modules/hyprland/default.nix`. `focusmaster` is `hl.dsp.layout("focusmaster")`; the
+      workspace gesture is `hl.gesture(...)`.
 - [ ] Live-test on a hyprland session: groups, `splitratio`, screenshots, dpms, media keys.
 - [ ] Revisit whether hyprland is still worth carrying once niri has been the only daily
       driver for a while. Deleting it means dropping `modules/hyprland/`,
@@ -212,7 +214,7 @@ running the current branch, on its own branch, so a failure is attributable.
 - [ ] `nixos-rebuild build --flake .#laptop` and `--flake .#desktop`; fix or accept the diffs.
 - [ ] Re-check the things that a nixpkgs bump actually breaks here: niri/niri-flake pairing
       (`niri.overlays.niri` vs `mesa`), `nixos-hardware`'s framework profile, `hyprland` and
-      `waybar` versions vs the pinned `configType = "hyprlang"`, `cargoHash` in `adthand`
+      `waybar` versions vs the pinned `configType = "lua"`, `cargoHash` in `adthand`
       if you ever bump that input, and unfree allowances in `hosts/laptop/oddities.nix`.
 - [ ] Boot both machines on the new generation; keep the previous one selected.
 - [ ] Only then revisit VFIO: `git diff` of nixpkgs 2026-06 → current for `vfio_pci`,

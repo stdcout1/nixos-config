@@ -26,10 +26,24 @@ Two cheap checks that catch real mistakes:
 
 ```bash
 # render a compositor config and let the real parser judge it
-# (hyprland binaries are wrappers: .Hyprland-wrapped / .waybar-wrapped are the real ones)
-nix eval --raw --impure --expr 'let f = builtins.getFlake (toString ./.); in
-  f.nixosConfigurations.laptop.config.home-manager.users.nasir.wayland.windowManager.hyprland.extraConfig' > /tmp/hypr.conf
-HYPR_CONFIG_DIR=/tmp /nix/store/*hyprland-0.55.4/bin/.Hyprland-wrapped --verify-config -c /tmp/hypr.conf
+# (hyprland binaries are wrappers: .Hyprland-wrapped / .waybar-wrapped are the real ones;
+#  both hosts run niri, so force the hyprland module with extendModules first)
+nix build --no-link --print-out-paths --impure --expr '
+  let
+    f = builtins.getFlake (toString ./.);
+    lib = f.inputs.nixpkgs.lib;
+    sys = f.nixosConfigurations.desktop.extendModules {
+      modules = [
+        { system.compositor = lib.mkForce "hyprland"; }
+        { home-manager.users.nasir = {
+            config.modules.niri.enable = lib.mkForce false;
+            config.modules.hyprland.enable = lib.mkForce true;
+          };
+        }
+      ];
+    };
+  in sys.config.home-manager.users.nasir.xdg.configFile."hypr/hyprland.lua".source' \
+  | xargs -r env HYPR_CONFIG_DIR=/tmp /nix/store/*hyprland-0.57.2/bin/.Hyprland-wrapped --verify-config -c
 
 # niri validates the generated KDL (`niri validate` with no -c reads the
 # live config instead, and piping it makes nix fail with "Broken pipe")
@@ -97,20 +111,19 @@ instead of shipping a static file, precisely because the dpms command differs pe
 
 ## Known traps (verified, do not "fix" blindly)
 
-1. **Hyprland keybinds mirror Niri, not hyprland defaults.** `modules/hyprland/hyprland.conf` is
+1. **Hyprland keybinds mirror Niri, not hyprland defaults.** `modules/hyprland/hyprland.lua` is
    edited in lockstep with `modules/niri/default.nix`; the full mapping table lives in `TODO.md`.
    There are no in-file markers, so read both files side by side.
 2. **Hyprland has no column model.** Niri's columns/tabs map onto hyprland *groups*
-   (`togglegroup`, `moveintogroup`, `moveoutofgroup`, `changegroupactive`), and sizing maps onto
-   master-layout `layoutmsg` (`orientationcycle`, `splitratio`, `swapwithmaster`). A few niri
-   actions are intentionally unbound under hyprland: overview (uses scratchpad instead),
-   column-last, `set-window-height`, and shortcut-inhibit.
-3. **`gestures:workspace_swipe*` was removed in hyprland 0.55.4** — `--verify-config` rejects it.
-   The equivalent is `gesture = 3, horizontal, workspace`. `focusmaster` is a `layoutmsg`
-   parameter, not a dispatcher (`bind = ..., focusmaster` fails verification).
-4. **Hyprland needs `configType = "hyprlang"`.** Home Manager's default flips to `"lua"` at
-   `home.stateVersion` 26.05; `modules/hyprland/default.nix` pins hyprlang so the config format
-   cannot silently change.
+   (`hl.dsp.group.toggle`, `hl.dsp.window.move({ into_group = ... })`, `hl.dsp.group.next/prev`),
+   and sizing maps onto master-layout `hl.dsp.layout(...)` (`orientationcycle`, `splitratio`,
+   `swapwithmaster`). A few niri actions are intentionally unbound under hyprland: overview
+   (uses scratchpad instead), column-last, `set-window-height`, and shortcut-inhibit.
+3. **Hyprland 0.57 removed hyprlang.** `.conf` files are no longer read at all; the config must
+   be Lua (`hl.*`) and the Home Manager module must use `configType = "lua"`. Use
+   `Hyprland --verify-config -c <generated hyprland.lua>` for validation.
+4. **Keep `configType = "lua"` explicit.** Home Manager's default is state-version dependent;
+   `modules/hyprland/default.nix` pins lua so the format cannot silently change.
 5. **Do not enable nixpkgs `programs.hyprlock`** — it force-enables the nixpkgs `hypridle`
    service. `security.pam.services.hyprlock.text = "auth include login"` is set by hand instead.
 6. **`waybar`'s workspace module is chosen from `osConfig.system.compositor`**, and the battery
