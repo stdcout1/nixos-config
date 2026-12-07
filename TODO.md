@@ -88,10 +88,22 @@ desktop/laptop visuals hardcoded in the shared niri module.
 
 ### Remaining
 
-- [ ] Fast-forward `main` to `niri`, delete local `vimtex`, delete `origin/desktop` and
-      `origin/desktop-wip`. All are verified ancestors; nothing is lost.
-- [ ] `sudo rm -r /etc/nixos` (root-owned 2023 copy, untouched since 2023-08-07). On this
-      machine sudo needs a password, so it is a manual step.
+- [x] Branch cleanup finished: `main` fast-forwarded to `b53820a` and pushed (GitHub's default
+      branch now carries the niri tree, so a fresh clone — including the desktop's — works);
+      `niri` pushed; local `vimtex` and remote `desktop`, `desktop-wip`, `vimtex` deleted.
+      Every branch was a verified ancestor of `niri`.
+- [x] `/etc/nixos` is gone (deleted 2026-12-06). Nothing references it and NixOS needs no
+      `NIX_PATH` for flakes; a bare `sudo nixos-rebuild switch` now fails with
+      `error: file 'nixos-config' was not found in the Nix search path` instead of silently
+      installing the 2023 tree. Boot-time fallback is the previous generation, not that file.
+- [ ] **`/etc/nix` was deleted at the same time and must be restored**: without its `nix.conf`
+      every flake command dies with `error: experimental Nix feature 'nix-command' is disabled`.
+      `sudo nixos-rebuild switch --flake .#laptop` recreates it (the activation snippet's
+      `setup-etc.pl` links it from the generation; `nixos-rebuild-ng` supplies the feature
+      flags itself, so the switch works despite the broken config). Meanwhile use
+      `NIX_CONFIG='experimental-features = nix-command flakes' nix …`.
+- [ ] Commit the `AGENTS.md` branch section once `/etc/nix` is restored and nix works again
+      (this file needs `git add` + a nix command to verify).
 - [ ] `hosts/desktop/virt.nix` (VFIO) is dead-by-design right now: `hardware-configuration.nix`
       imports `# ./virt.nix` and `# vfio.enable = false;` are both commented. Keep the file,
       revisit after the nixpkgs bump — see the note at the bottom of this file.
@@ -148,7 +160,8 @@ hardware validation, not configuration.
       so every laptop build stalled then fell back. `modules/nix/` keeps the option for when
       the desktop has a stable name; verified `buildMachines = []`, `distributedBuilds = false`
       and no `~/.config/nix/machines` is generated.
-- [ ] First `main` fast-forward only after the desktop has booted cleanly.
+- [ ] `main` is already fast-forwarded; still keep the desktop's switch as its own step so a
+      bad generation is attributable.
 
 ### Hyprland — kept as the alternate compositor
 

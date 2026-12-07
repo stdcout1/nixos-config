@@ -134,17 +134,13 @@ instead of shipping a static file, precisely because the dpms command differs pe
 
 ## Branches
 
-- `niri` — integration branch, build here, PR/merge here.
-- `compositor-selection` — branch off `niri`: `system.compositor`, `modules/desktop`, the
-  `modules/nix` client module, desktop niri outputs/workspaces, the hyprland bind mirror, and
-  the dead-file purge. `origin/main` is merged into it, so `main` can be fast-forwarded.
-- `main` — behind, a strict ancestor of `niri`.
-- `origin/main` — its one unique commit (`02fcfb0`, `exec-once = swww …` in
-  `hyprland_desktop.conf`) is superseded; that line no longer exists.
-- `origin/desktop`, `origin/desktop-wip`, `vimtex` — ancestors of `niri`; their content
-  (nvidia, steam, minecraft, `config.desktop.enable`) is already on `niri`. **Do not merge
-  them** — they predate the niri rewrite and would reintroduce `hardware.opengl`,
-  `sound.enable`, Hyprland greetd, etc. Safe to delete once `main` is fast-forwarded.
+- `main` — the default branch on GitHub, so a fresh clone starts here. Fast-forwarded to
+  `niri` (`b53820a`); keep it that way rather than merging sideways into it.
+- `niri` — integration branch, build here; same commit as `main` today.
+- Deleted: `desktop`, `desktop-wip`, `vimtex`, `compositor-selection`. They were all ancestors
+  of `niri`, and `desktop*` predated the niri rewrite (nvidia, steam, `config.desktop.enable`
+  are on `niri` now). Do not resurrect a branch per device — that pattern is what rotted for a
+  year; see Track 1 in `TODO.md`.
 
 ## Verification checklist before proposing a change
 
