@@ -144,6 +144,11 @@ instead of shipping a static file, precisely because the dpms command differs pe
 12. **`nix build .#nixosConfigurations.<host>` fails** with `error: 'nixosConfigurations.laptop.type' is
     not a string but a set`. Use `nixos-rebuild dry-build --flake .#<host>`, or
     `nix build --impure --expr '...(getFlake (toString ./.)).nixosConfigurations.<host>.config.system.build.toplevel'`.
+13. **waybar is started by systemd, not by `desktop.sessionCommands`.**
+    `programs.waybar.systemd.enable` makes `waybar.service` `WantedBy=graphical-session.target`, which
+    both niri and hyprland reach. Listing `[ "waybar" ]` in `sessionCommands` as well starts a second
+    instance at login (two overlapping bars); `pgrep -af waybar` showed both. dunst is the mirror case:
+    its unit is D-Bus activated only, so it *does* need the `sessionCommands` entry.
 
 ## Branches
 

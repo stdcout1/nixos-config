@@ -27,7 +27,6 @@ in
         [ "awww-daemon" ]
         [ "adthand-dameon" ]
         [ "awww-randomize" cfg.wallpaperDir ]
-        [ "waybar" ]
         [ "dunst" ]
       ];
       description = ''
