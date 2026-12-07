@@ -96,14 +96,12 @@ desktop/laptop visuals hardcoded in the shared niri module.
       `NIX_PATH` for flakes; a bare `sudo nixos-rebuild switch` now fails with
       `error: file 'nixos-config' was not found in the Nix search path` instead of silently
       installing the 2023 tree. Boot-time fallback is the previous generation, not that file.
-- [ ] **`/etc/nix` was deleted at the same time and must be restored**: without its `nix.conf`
-      every flake command dies with `error: experimental Nix feature 'nix-command' is disabled`.
-      `sudo nixos-rebuild switch --flake .#laptop` recreates it (the activation snippet's
-      `setup-etc.pl` links it from the generation; `nixos-rebuild-ng` supplies the feature
-      flags itself, so the switch works despite the broken config). Meanwhile use
-      `NIX_CONFIG='experimental-features = nix-command flakes' nix …`.
-- [ ] Commit the `AGENTS.md` branch section once `/etc/nix` is restored and nix works again
-      (this file needs `git add` + a nix command to verify).
+- [x] **`/etc/nix` restored** by `sudo nixos-rebuild switch --flake .#laptop` (same day). Bare
+      `nix flake check --no-build` works again. The lesson worth keeping: `/etc/nix` holds
+      `experimental-features = nix-command flakes`, so deleting it disables every flake command
+      while `nixos-rebuild-ng` keeps working (it passes the flags itself) — the switch is the
+      repair, and `NIX_CONFIG='experimental-features = nix-command flakes' nix …` is the
+      stop-gap. The laptop now runs generation 444, which is the current flake tree.
 - [ ] `hosts/desktop/virt.nix` (VFIO) is dead-by-design right now: `hardware-configuration.nix`
       imports `# ./virt.nix` and `# vfio.enable = false;` are both commented. Keep the file,
       revisit after the nixpkgs bump — see the note at the bottom of this file.
@@ -145,9 +143,10 @@ hardware validation, not configuration.
 - [x] `nix flake check --no-build` on both hosts.
 - [x] Toplevel dry-build resolves for both compositors on both hosts.
 - [x] `programs.niri.finalConfig` laptop vs desktop differs only as intended.
-- [ ] **Full closure build on the laptop**: `nixos-rebuild build --flake .#desktop`. This is
-      the real gate before touching the desktop; it conveniently uses the desktop's own
-      pinned nixpkgs so the result matches.
+- [x] **Full closure build on the laptop**: `nixos-rebuild build --flake .#desktop` →
+      `/nix/store/r7zrghl65zs901hr3624sdn221q676yd-nixos-system-desktop-26.11.20260616.567a49d`.
+      The desktop closure now exists on this laptop; it is *not* in the desktop's store, so the
+      switch there still builds (or substitutes) from cache.
 - [ ] **Switch on the desktop itself**, not remotely — `desktop` does not resolve from the
       laptop (no DNS entry, no tailscale) so `--target-host`/`--build-host` cannot work:
       `git pull && sudo nixos-rebuild switch --flake .#desktop`.
