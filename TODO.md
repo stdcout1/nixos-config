@@ -7,188 +7,201 @@ Two independent tracks.
 - **Track 2** — get `desktop` running the `niri` branch: system layer, compositor wiring,
   desktop-specific behaviour, rollout.
 
-Status as of branch `compositor-selection` (off `niri`). `- [x]` items are done and verified
-with `nix flake check --no-build` plus the renders/diffs noted inline.
+Status as of branch `compositor-selection` (off `niri`). Items are ticked only when verified
+with `nix flake check --no-build` plus the render/diff/build noted inline.
+
+Decisions taken (see the per-item notes for the evidence):
+
+| Question | Decision |
+|---|---|
+| Architecture | keep: one flake, per-host dirs, shared opt-in modules |
+| flake-parts / dendritic | no — revisit at 3+ hosts or a Mac |
+| branch-per-device | no — killed; `main`/`vimtex`/`desktop`/`desktop-wip` were all ancestors of `niri` |
+| colmena / deploy-rs | no — 2 hosts, switch by hand on the machine |
+| hyprland | keep as an option, one compositor per host |
+| locker | hyprlock only — it speaks `ext-session-lock`, works under niri |
+| steam / minecraft | keep on desktop |
+| VFIO passthrough | keep the module, not wired — revisit after the nixpkgs bump |
+| remote builds | drop — `desktop` has no DNS entry, switching happens locally |
 
 ---
 
-## Track 1 — Device separation: is what we have still the right shape?
+## Track 1 — Device separation
 
 **Verdict: keep the architecture, fix the seams. Do not migrate to a new pattern.**
 
-Reasoning (checked against current sources, not memory):
+The setup already *is* the mainstream recommendation: one flake, `mkSystem` per host,
+per-host `user.nix` + `system.nix` + `oddities.nix` + generated
+`hardware-configuration.nix`, shared `modules/` behind opt-in `modules.<name>.enable` flags,
+Home Manager as a NixOS module with `useGlobalPkgs` + `useUserPackages`. Alternatives
+evaluated and rejected for 2 x86_64-linux machines: **flake-parts / dendritic** (pays off at
+3+ hosts or mixed Darwin/standalone-HM), **branch-per-device** (the actual failure mode:
+`origin/desktop` + `origin/desktop-wip` diverged for a year and are strict ancestors of
+`niri`), **colmena / deploy-rs** (`nixos-rebuild` covers it).
 
-- The setup already *is* the mainstream recommendation: one flake, `mkSystem` per host,
-  per-host `user.nix` + `system.nix` + `oddities.nix` + generated
-  `hardware-configuration.nix`, shared `modules/` behind opt-in `modules.<name>.enable`
-  flags, Home Manager as a NixOS module with `useGlobalPkgs` + `useUserPackages`.
-- Alternatives evaluated and rejected for 2 x86_64-linux machines:
-  - **flake-parts / dendritic**: only pays off at 3+ hosts or mixed Darwin/standalone-HM;
-    adds indirection and auto-import "magic" for no capability we lack. Revisit only if a
-    third machine or a Mac enters the picture.
-  - **Branch-per-device**: the current failure mode. `origin/desktop` + `origin/desktop-wip`
-    diverged for a year and are now strict ancestors of `niri` — a year of desktop-only work
-    is invisible on the integration branch. Kill the pattern.
-  - **colmena / deploy-rs**: unnecessary at 2 hosts; `nixos-rebuild --target-host .. --build-host`
-    covers remote activation.
-- Real problems were the seams, not the shape:
-  1. `home-manager` input did **not** `follows` nixpkgs → 8 nixpkgs nodes in `flake.lock`.
-  2. `nixosConfigurations.desktop` had no real *system* layer.
-  3. `config.desktop.enable` was declared by the **hyprland** module — a hidden cross-module coupling.
-  4. Desktop/laptop visual config (outputs, lid switch) was hardcoded in the shared niri module.
+The real problems were seams, not shape: a missing `follows` (8 nixpkgs nodes), no system
+layer for `desktop`, `config.desktop.enable` declared by the *hyprland* module, and
+desktop/laptop visuals hardcoded in the shared niri module.
 
-### TODO
+### Seams — done
 
-- [x] `flake.nix`: `home-manager.inputs.nixpkgs.follows = "nixpkgs";` — `flake.lock` updated
-      ("Updated input 'home-manager/nixpkgs' … follows 'nixpkgs'"), both hosts eval.
-- [x] Introduce `hosts/<host>/system.nix` as the per-host system layer (wired in `flake.nix`
-      after `hardware-configuration.nix`). It now carries only `system.compositor`.
-- [x] Move `options.desktop.enable` out of hyprland into a compositor-neutral
-      `modules/desktop/` (also owns `wallpaperDir` + `sessionCommands` + the mutual-exclusion
-      assertions). Hyprland is no longer required for desktop eval.
-- [x] Hoist `awww-randomize` into `modules/desktop/` and point it at
-      `~/stuff/pictures` (`~/flake/pics` is empty); empty-dir now sleeps instead of spinning.
-- [x] Add `modules/nix/` — user-level nix client with `remoteBuilds = [ "desktop" ]` on the
-      laptop, rendering `~/.config/nix/machines` (`ssh-ng://nasir@desktop`, `maxJobs 4`).
-- [ ] Bump `adthand` + `hardware` pins (2025-02 / 2026-01 vintage) or add `follows` where the
-      input allows it. `adthand` is only used for `packages.${system}.default`.
-- [ ] Decide whether other inputs should also `follows` nixpkgs (`niri`, `nur`).
-- [ ] Branch cleanup after Track 2 lands: port `origin/main`'s single commit `02fcfb0`
-      (`modules/hyprland/hyprland_desktop.conf` — already superseded by this rewrite),
-      fast-forward `main` to `niri`, delete `desktop` / `desktop-wip`.
-- [ ] Optional: `nix flake check` in a pre-push hook or a tiny `justfile`
-      (`check`, `switch-laptop`, `switch-desktop`) instead of remembering long commands.
-- [ ] Optional: delete the dead files listed in `AGENTS.md` trap 9
-      (`modules/system/hardware-configuration.nix`, `modules/waybar/{config,style.css}`,
-      `tex/tex.nix`, `hosts/desktop/virt.nix`, `hosts/desktop/wlroots-nvidia.patch`).
+- [x] `flake.nix`: `home-manager.inputs.nixpkgs.follows = "nixpkgs";`
+- [x] `hosts/<host>/system.nix` as the per-host system layer, imported in `mkSystem` after
+      `hardware-configuration.nix`. It carries `system.compositor`.
+- [x] `options.desktop.enable` moved out of hyprland into a compositor-neutral
+      `modules/desktop/` (owns `wallpaperDir`, `sessionCommands`, the assertions).
+- [x] `awww-randomize` hoisted into `modules/desktop/`, pointed at `~/stuff/pictures`
+      (`~/flake/pics` was empty and is now gone); empty dir sleeps instead of spinning.
 
-### Compositor selection (the m00180 ask — done in code)
+### Seams — decided
 
-Requirement: hyprland stays available but optional; exactly one of niri|hyprland is enabled;
-the chosen compositor pulls in its own dependencies automatically; hyprlock keeps the
-laptop's config.
+- [x] `hardware` and `nur` follow the root nixpkgs: lock went 32 → 30 nodes, and
+      `hardware/nixpkgs` was a 2026-01 pin that eval never used.
+- [x] **`niri` does *not* follow nixpkgs.** niri-flake's binary cache is keyed on *their*
+      nixpkgs; following root would rebuild niri from Rust source on every bump. Instead keep
+      root nixpkgs in step with `niri/nixpkgs` — currently identical (`567a49d`, 2026-06-16).
+- [x] **`pi` and `adthand` do not follow either.** Both own their build environment; `adthand`
+      pins a `cargoHash`, so a nixpkgs bump there means a new hash.
+- [x] **`adthand` needs no bump**: the pin `9887af1` *is* the tip of
+      `github:stdcout1/adthand/interval` and is one commit ahead of `main`.
+- [x] `hosts/desktop/oddities.nix`'s `module_blacklist=i915` is the only effective i915
+      blacklist. `nixos-hardware`'s `common-gpu-intel-disable` used `lib.mkDefault`, lost to
+      the plain defs, and contributed nothing on desktop (verified by injecting it into
+      laptop: it added `cros-usbpd-charger`, not `i915`). Import dropped.
+- [x] `programs.waybar.systemd.enable = true`; the `systemctl --user reset-failed` workaround
+      is already inside niri 25.08's `niri-session`.
+- [x] `.githooks/pre-push` runs `nix flake check --no-build` (13 s) with
+      `core.hooksPath=.githooks`; bypass with `git push --no-verify`.
 
-- [x] `system.compositor` option (`modules/system/default.nix`), set per host in
-      `hosts/<host>/system.nix`.
-- [x] `modules/system/configuration.nix` wires `programs.niri.enable` /
-      `programs.hyprland.enable` from it, and greetd's session command
-      (`niri-session` vs `start-hyprland`).
-- [x] `modules/desktop/` asserts the two sources of truth agree, with readable failures:
-      `modules.niri and modules.hyprland are mutually exclusive` and
-      `hosts/<host>/system.nix sets system.compositor = "niri", but modules.niri.enable is false`.
-- [x] Shared session list (`desktop.sessionCommands`) consumed by *both* compositors, so they
-      start the same thing; niri appends `xwayland-satellite`, hyprland uses its built-in XWayland.
-- [x] `modules/hypridle/default.nix` generates its config per compositor
-      (`niri msg action power-off-monitors` vs `hyprctl dispatch dpms off`).
-- [x] `hyprlock`: fingerprint auth is laptop-only (`!config.desktop.enable`); config otherwise
-      unchanged from the laptop's.
-- [x] waybar picks `niri/workspaces` or `hyprland/workspaces` from `osConfig.system.compositor`;
-      battery is laptop-only.
-- [x] Hyprland config is `hyprlang`-pinned, built from `hyprland.conf` (shared binds) +
-      `hyprland_desktop.conf` (monitors + nvidia env) or `hyprland_laptop.conf` (lid switch).
-- [ ] Decide: keep hyprland long-term, or delete `modules/hyprland/` once niri is trusted?
-- [ ] Optional: `programs.waybar.systemd.enable = true` + the
-      `systemctl --user reset-failed waybar.service` workaround under niri.
-- [ ] `security.pam.services.hyprlock.text = "auth include login"` stays only while hyprlock is
-      the locker. `swaylock-effects` is the alternative if hyprland is dropped.
+### Cleanup — done
+
+- [x] Dead files deleted: `modules/system/hardware-configuration.nix`,
+      `modules/waybar/{config,style.css}`, `tex/`, `hosts/desktop/wlroots-nvidia.patch`
+      (targeted `wlroots_0_16`, which no longer exists in nixpkgs), the empty
+      `modules/pcmanfm/` and `pics/`, and the root-owned 2023 `result` symlink.
+- [x] Unused modules deleted: `modules/rofi-wayland/`, `modules/bemenu/`,
+      `modules/jetbrains/`. rofi and bemenu were imported but enabled nowhere and no bind
+      referenced them; fuzzel replaced both.
+- [x] Branch cleanup: `origin/main` merged in (its one unique commit `02fcfb0` touched
+      `exec-once = swww …` in `hyprland_desktop.conf`, which no longer has an `exec-once` at
+      all), so `main` can now be fast-forwarded instead of force-pushed.
+
+### Remaining
+
+- [ ] Fast-forward `main` to `niri`, delete local `vimtex`, delete `origin/desktop` and
+      `origin/desktop-wip`. All are verified ancestors; nothing is lost.
+- [ ] `sudo rm -r /etc/nixos` (root-owned 2023 copy, untouched since 2023-08-07). On this
+      machine sudo needs a password, so it is a manual step.
+- [ ] `hosts/desktop/virt.nix` (VFIO) is dead-by-design right now: `hardware-configuration.nix`
+      imports `# ./virt.nix` and `# vfio.enable = false;` are both commented. Keep the file,
+      revisit after the nixpkgs bump — see the note at the bottom of this file.
 
 ---
 
 ## Track 2 — Desktop up to speed on the `niri` branch
 
-Current reality: `nixosConfigurations.desktop` builds, and it is now a *desktop-shaped* config
-— the shared laptop assumptions are gone.
+`nixosConfigurations.desktop` builds and is now a *desktop-shaped* config. What is left is
+hardware validation, not configuration.
 
-Phase 0 — gate & safety net
-- [x] `nix flake check --no-build` passes on both hosts — recorded as the baseline.
-- [ ] Resolve the stale `/etc/nixos/configuration.nix`: delete it or symlink it to the flake
-      output, so no one edits the 2023 copy by accident.
-- [ ] On the desktop itself, confirm `git -C /home/nasir/flake status` + `git log --oneline -1`
-      before touching anything (laptop and desktop may not be on the same commit).
+### Phase 1 — niri as a first-class NixOS citizen (both hosts) — done
 
-Phase 1 — make niri a first-class NixOS citizen (both hosts)
-- [x] Enable `programs.niri.enable` from `system.compositor`; niri-flake's NixOS module now
-      runs (portal, polkit agent, keyring, PAM). Verified: niri-mode greetd uses
-      `niri-session`, `xdg.portal.enable = true`.
-- [x] Fix the idle/lock chain: hypridle config is generated with the right dpms command per
-      compositor; hyprlock is the locker, with laptop-only fingerprint.
-- [x] Replace the broken `spawn-at-startup` list: shared `desktop.sessionCommands` +
-      niri-only `xwayland-satellite`; `awww-randomize` moved and pointed at a real path.
-- [ ] Verify `adthand-dameon` really is the upstream binary name (it is:
-      `/nix/store/...-adthand/bin/adthand-dameon`), leave it but note it.
+- [x] `programs.niri.enable` from `system.compositor`; niri-flake's NixOS module runs
+      (portal, polkit agent, keyring, PAM). greetd uses `niri-session`, `xdg.portal.enable = true`.
+- [x] Idle/lock chain: hypridle config generated per compositor (`niri msg action
+      power-off-monitors` vs `hyprctl dispatch dpms off`); hyprlock is the locker with
+      laptop-only fingerprint.
+- [x] `spawn-at-startup` = shared `desktop.sessionCommands` + niri-only `xwayland-satellite`.
+- [x] `adthand-dameon` is the real upstream binary name (`/nix/store/…-adthand-1/bin/adthand-dameon`;
+      their flake's `postFixup` renames `dameon`). The typo is upstream's, leave it.
 
-Phase 2 — desktop-specific behaviour (the actual "bring desktop up to speed")
-- [x] Split niri output/lid config per host: laptop keeps `eDP-1` @ scale 2 + lid hibernate;
-      desktop gets `DP-2 { 1920x1080@144, position x=-1920 }` and
-      `HDMI-A-1 { 1920x1080@144, position x=0 }`, and no lid handler.
-      Verified by diffing `programs.niri.finalConfig` laptop vs desktop.
-- [x] Desktop workspace→output mapping: `workspace "2" → DP-2`, `workspace "3" → HDMI-A-1`
-      (niri's first used workspace is 2, matching the `Mod+1` → workspace 2 bind).
-      `hyprland_desktop.conf` uses the same pairing (`workspace = 2, monitor:DP-2, default:true`).
-- [x] `hyprland/workspaces` → `niri/workspaces` (chosen from `osConfig.system.compositor`).
-- [x] Nvidia-under-niri env: `LIBVA_DRIVER_NAME`, `GBM_BACKEND`, `__GLX_VENDOR_LIBRARY_NAME`,
-      `WLR_NO_HARDWARE_CURSORS` are now desktop-only in the niri module.
-- [x] Align desktop `hosts/desktop/user.nix` module list: `hypridle` added, `nix` client added
-      on the laptop only (desktop is the build target).
-- [ ] Decide the remaining outcome questions: keep `steam`/`minecraft` and the VFIO GPU
-      passthrough, or was that a phase that is over?
-- [ ] Remove the i915 duplication: keep `nixos-hardware`'s `common-gpu-intel-disable` **or**
-      `hosts/desktop/oddities.nix`'s `module_blacklist=i915`, not both.
-- [ ] `hosts/desktop/virt.nix` (VFIO) and `hosts/desktop/wlroots-nvidia.patch`: delete or wire
-      up deliberately; today they are dead files that look live.
+### Phase 2 — desktop-specific behaviour — done
 
-Phase 3 — validate and land
-- [x] `nix flake check --no-build`; dry-run build of both toplevels resolves.
-- [x] Diff `programs.niri.finalConfig` laptop vs desktop and confirm the *intended* differences
-      only: `eDP-1` replaced by `DP-2`/`HDMI-A-1`, 4 nvidia env vars added, lid-close removed,
-      workspace→output mapping added, wallpaper path changed.
-- [ ] Full build before ever running `switch`:
-      `nix build --impure --expr '...(getFlake (toString ./.)).nixosConfigurations.desktop.config.system.build.toplevel'`
-      (`nix build .#nixosConfigurations.desktop` does not work — see `AGENTS.md` trap 12).
-- [ ] First activation on desktop:
-      `sudo nixos-rebuild switch --flake .#desktop --target-host root@desktop --build-host localhost`
-      from the laptop. Keep a known-good generation; test greetd → `niri-session` login,
-      both external monitors, no lid switch, suspend/hibernate, lock (hyprlock, no fingerprint).
-- [ ] After a stable desktop: fast-forward `main` to `niri`, delete `desktop`/`desktop-wip`,
-      and keep the branch policy in `AGENTS.md`.
+- [x] Outputs and lid split per host: laptop keeps `eDP-1` @ scale 2 + lid hibernate; desktop
+      gets `DP-2 { 1920x1080@144, position x=-1920 }` and `HDMI-A-1 { 1920x1080@144, x=0 }`,
+      no lid handler. Verified by diffing `programs.niri.finalConfig` laptop vs desktop.
+- [x] Workspace→output mapping: `workspace "2" → DP-2`, `workspace "3" → HDMI-A-1`
+      (niri's first *used* workspace is 2, matching `Mod+1`). `hyprland_desktop.conf` pairs
+      the same two monitors.
+- [x] `niri/workspaces` instead of `hyprland/workspaces`, chosen from
+      `osConfig.system.compositor`.
+- [x] Nvidia-under-niri env (`LIBVA_DRIVER_NAME`, `GBM_BACKEND`, `__GLX_VENDOR_LIBRARY_NAME`,
+      `WLR_NO_HARDWARE_CURSORS`) is desktop-only.
+- [x] Host module lists aligned; `hypridle` on both, `nix` client on the laptop only.
 
-### Hyprland keybind mirror (m00211 — done, verified by the real parser)
+### Phase 3 — validate and land
 
-`modules/hyprland/hyprland.conf` mirrors `modules/niri/default.nix`. The binds carry no markers
-(see the no-comments rule in `AGENTS.md`), so read both files side by side when changing either.
-Verified with `Hyprland --verify-config` (`config ok`), not just eval.
+- [x] `nix flake check --no-build` on both hosts.
+- [x] Toplevel dry-build resolves for both compositors on both hosts.
+- [x] `programs.niri.finalConfig` laptop vs desktop differs only as intended.
+- [ ] **Full closure build on the laptop**: `nixos-rebuild build --flake .#desktop`. This is
+      the real gate before touching the desktop; it conveniently uses the desktop's own
+      pinned nixpkgs so the result matches.
+- [ ] **Switch on the desktop itself**, not remotely — `desktop` does not resolve from the
+      laptop (no DNS entry, no tailscale) so `--target-host`/`--build-host` cannot work:
+      `git pull && sudo nixos-rebuild switch --flake .#desktop`.
+      Keep a known-good generation; then test greetd → `niri-session` login, both external
+      monitors at 144 Hz with the right positions, no lid handler, suspend/hibernate,
+      lock (hyprlock, no fingerprint prompt), waybar under systemd
+      (`systemctl --user status waybar`), awww wallpapers, audio and brightness keys.
+- [ ] Drop `modules/nix/remoteBuilds` (or leave it disabled) until the desktop has a stable
+      name — today it writes `ssh-ng://nasir@desktop` into `~/.config/nix/machines` for a host
+      that does not resolve, so every laptop build stalls then falls back.
+- [ ] First `main` fast-forward only after the desktop has booted cleanly.
+
+### Hyprland — kept as the alternate compositor
+
+- [x] `modules/hyprland/hyprland.conf` mirrors `modules/niri/default.nix`; verified with
+      `Hyprland --verify-config` (`config ok`), not just eval. No in-file markers, so read
+      both files side by side. Mapping:
 
 | niri | hyprland |
 |---|---|
 | `Mod+1..9` workspace 2..10, `Mod+0` workspace 11 | same numbers |
-| `Mod+Shift+N` move window to workspace N+1 | `movetoworkspace` |
-| `Mod+Ctrl+N` move window to workspace N+1 | `movetoworkspace` (same chord) |
+| `Mod+Shift+N` / `Mod+Ctrl+N` move window to workspace N+1 | `movetoworkspace` |
 | `Mod+Ctrl+arrows` focus monitor | `focusmonitor l/r/u/d` |
 | `Mod+Shift+Ctrl+arrows` move window to monitor | `movewindow mon:<dir>` |
 | `Mod+Space` tabbed column | `togglegroup` |
-| `Mod+Comma`/`Mod+Period` consume/expel | `moveintogroup l` / `moveoutofgroup` |
-| `Mod+Tab`/`Mod+Shift+Tab` | `changegroupactive f/b` |
-| `Mod+R` preset width | `layoutmsg orientationcycle` (no width presets in master) |
+| `Mod+Comma` / `Mod+Period` consume/expel | `moveintogroup l` / `moveoutofgroup` |
+| `Mod+Tab` / `Mod+Shift+Tab` | `changegroupactive f/b` |
+| `Mod+R` preset width | `layoutmsg orientationcycle` (master has no width presets) |
 | `Mod+C` center column | `centerwindow 1` |
-| `Mod+Minus/Plus` width ±10% | `layoutmsg splitratio ±0.1` |
-| `Mod+Shift+Minus/Plus` height ±10% | `layoutmsg swapwithmaster` (no per-window height) |
-| `Mod+F` maximize | `fullscreen 1`, `Mod+Shift+F` → `fullscreen 0` |
+| `Mod+Minus/Plus` width ±10 % | `layoutmsg splitratio ±0.1` |
+| `Mod+Shift+Minus/Plus` height ±10 % | `layoutmsg swapwithmaster` (no per-window height) |
+| `Mod+F` maximize | `fullscreen 1`; `Mod+Shift+F` → `fullscreen 0` |
 | `Mod+V` floating, `Mod+Q` close, `Mod+Shift+M` quit | same |
 | `Mod+L` lock, `Mod+T` foot, `Mod+D` fuzzel, `Mod+S` zathura | same |
-| `Print`/`Mod+Print`/`Mod+Shift+S` screenshots | `screenshot copysave output/active/screen` |
+| `Print` / `Mod+Print` / `Mod+Shift+S` | `screenshot copysave output/active/screen` |
 | `Mod+Shift+P` power off monitors | `exec hyprctl dispatch dpms off` |
-| media keys (wpctl/playerctl/brightnessctl) | same |
-| — not in niri | `Mod+O` → scratchpad (niri's overview has no analogue) |
+| media keys (wpctl / playerctl / brightnessctl) | same |
+| `Mod+O` overview | not in niri: `togglespecialworkspace` (scratchpad) |
 | `Mod+Ctrl+Home/End` column first/last | `Mod+Home` → `layoutmsg focusmaster`; `End` unbound |
-| `Mod+Shift+Escape` shortcut inhibit, `set-window-height` | unbound, documented in comments |
+| `Mod+Shift+Escape`, `set-window-height`, dynamic cast | unbound under hyprland |
 
 - [x] Removed the duplicate `Mod+R` bind and the stale full-config `hyprland_desktop.conf`
-      (which had drifted into a second source of truth for every bind).
+      that had drifted into a second source of truth for every bind.
 - [x] `gestures:workspace_swipe*` (removed in hyprland 0.55.4) replaced with
-      `gesture = 3, horizontal, workspace`.
+      `gesture = 3, horizontal, workspace`; `focusmaster` moved to `layoutmsg`.
 - [ ] Live-test on a hyprland session: groups, `splitratio`, screenshots, dpms, media keys.
+- [ ] Revisit whether hyprland is still worth carrying once niri has been the only daily
+      driver for a while. Deleting it means dropping `modules/hyprland/`,
+      `system.compositor = "hyprland"` and the `start-hyprland` greetd branch.
 
-Open questions to settle while doing Phase 1/2:
-- Keep `hyprland` at all, or fully remove it now that it is optional and mirrored?
-- `hyprlock` vs `swaylock`: which locker is the long-term one under niri?
-- Does the desktop still need `steam`/`minecraft` and the VFIO GPU passthrough?
+---
+
+## Last: update the pinned nixpkgs
+
+The whole lock is ~6 months old (root nixpkgs `567a49d`, 2026-06-16, matching the running
+26.11 generation; `pi` is 2026-11, `adthand` 2025-06). Do this **after** the desktop is
+running the current branch, on its own branch, so a failure is attributable.
+
+- [ ] `nix flake update` on a branch off `main`.
+- [ ] `nixos-rebuild build --flake .#laptop` and `--flake .#desktop`; fix or accept the diffs.
+- [ ] Re-check the things that a nixpkgs bump actually breaks here: niri/niri-flake pairing
+      (`niri.overlays.niri` vs `mesa`), `nixos-hardware`'s framework profile, `hyprland` and
+      `waybar` versions vs the pinned `configType = "hyprlang"`, `cargoHash` in `adthand`
+      if you ever bump that input, and unfree allowances in `hosts/laptop/oddities.nix`.
+- [ ] Boot both machines on the new generation; keep the previous one selected.
+- [ ] Only then revisit VFIO: `git diff` of nixpkgs 2026-06 → current for `vfio_pci`,
+      `virtualisation.libvirtd` / OVMF changes, and re-enable `# ./virt.nix` in
+      `hosts/desktop/hardware-configuration.nix` deliberately (with `vfio.enable = true`).
+      The deleted `wlroots-nvidia.patch` is not part of this — `wlroots_0_16` is gone.

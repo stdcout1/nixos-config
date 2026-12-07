@@ -15,14 +15,18 @@ that makes the compositor a per-host choice (see Branches).
 nix flake check --no-build                      # eval both hosts (fast gate)
 nixos-rebuild dry-build --flake .#laptop         # eval + resolve the closure
 nixos-rebuild switch --flake .#laptop            # apply locally
-sudo nixos-rebuild switch --flake .#desktop --target-host root@desktop --build-host localhost
+nixos-rebuild build --flake .#desktop            # build the other host here first
 ```
+
+Each host is switched **on that host** (`git pull` + `nixos-rebuild switch`). There is no
+remote activation: `desktop` has no DNS entry, and remote builds are off.
 
 `nix flake check` passing does **not** mean the config is right — it only proves it evaluates.
 Two cheap checks that catch real mistakes:
 
 ```bash
 # render a compositor config and let the real parser judge it
+# (hyprland binaries are wrappers: .Hyprland-wrapped / .waybar-wrapped are the real ones)
 nix eval --raw --impure --expr 'let f = builtins.getFlake (toString ./.); in
   f.nixosConfigurations.laptop.config.home-manager.users.nasir.wayland.windowManager.hyprland.extraConfig' > /tmp/hypr.conf
 HYPR_CONFIG_DIR=/tmp /nix/store/*hyprland-0.55.4/bin/.Hyprland-wrapped --verify-config -c /tmp/hypr.conf
@@ -52,8 +56,9 @@ modules/system/default.nix   system.compositor option + the compositor→NixOS w
 modules/system/configuration.nix   shared NixOS config (boot, net, pipewire, fonts, nix settings)
 modules/niri/             programs.niri.settings (KDL schema API), binds helper
 modules/hyprland/         hyprland home config; binds mirror modules/niri/default.nix
-modules/nix/              user-level nix client (distributed builds to the other host)
+modules/nix/              user-level nix client (distributed build machines; off by default)
 modules/waybar/, modules/scripts/, modules/xdg/, modules/theming/, ...
+.githooks/pre-push        nix flake check --no-build (enable: core.hooksPath=.githooks)
 ```
 
 Conventions:
@@ -113,10 +118,12 @@ instead of shipping a static file, precisely because the dpms command differs pe
 7. **`awww-randomize` lives in `modules/desktop/`** (it was in the hyprland module while niri
    used it). It needs `wallpaperDir` to contain images: an empty dir used to spin at 100% CPU,
    now it sleeps `INTERVAL` between attempts.
-8. **`hosts/desktop/oddities.nix` and `nixos-hardware`'s `common-gpu-intel-disable` both
-   blacklist i915** — harmless, redundant.
-9. **Dead files**: `modules/system/hardware-configuration.nix`, `modules/waybar/{config,style.css}`,
-   `tex/tex.nix`, `hosts/desktop/virt.nix`, `hosts/desktop/wlroots-nvidia.patch`.
+8. **Only `hosts/desktop/oddities.nix` blacklists i915** (`module_blacklist=i915`).
+   `nixos-hardware`'s `common-gpu-intel-disable` used `lib.mkDefault`, lost to the plain defs,
+   and contributed nothing — its import was dropped. Adding it back does not disable the iGPU.
+9. **Dead by design, not by accident**: `hosts/desktop/virt.nix` (VFIO) is kept but imported
+   from nowhere — `# ./virt.nix` in `hosts/desktop/hardware-configuration.nix` is commented.
+   Do not delete it; see the nixpkgs-bump section of `TODO.md`.
 10. **`/etc/nixos/configuration.nix` is a stale 2023 copy.** Do not edit it; the flake is the
     source of truth.
 11. `system.stateVersion = "23.05"` in `modules/system/configuration.nix` while the running
@@ -129,21 +136,26 @@ instead of shipping a static file, precisely because the dpms command differs pe
 
 - `niri` — integration branch, build here, PR/merge here.
 - `compositor-selection` — branch off `niri`: `system.compositor`, `modules/desktop`, the
-  `modules/nix` client module, desktop niri outputs/workspaces, and the hyprland bind mirror.
-- `main` — behind (`acdf4b5`), a strict ancestor of `niri`.
-- `origin/main` — has exactly one commit (`02fcfb0`, `modules/hyprland/hyprland_desktop.conf`)
-  not in `niri`. That is the only main-side work to port.
-- `origin/desktop`, `origin/desktop-wip` — ancestors of `niri`; their content (nvidia, steam,
-  minecraft, `config.desktop.enable`) is already on `niri`. **Do not merge them** — they predate
-  the niri rewrite and would reintroduce `hardware.opengl`, `sound.enable`, Hyprland greetd, etc.
+  `modules/nix` client module, desktop niri outputs/workspaces, the hyprland bind mirror, and
+  the dead-file purge. `origin/main` is merged into it, so `main` can be fast-forwarded.
+- `main` — behind, a strict ancestor of `niri`.
+- `origin/main` — its one unique commit (`02fcfb0`, `exec-once = swww …` in
+  `hyprland_desktop.conf`) is superseded; that line no longer exists.
+- `origin/desktop`, `origin/desktop-wip`, `vimtex` — ancestors of `niri`; their content
+  (nvidia, steam, minecraft, `config.desktop.enable`) is already on `niri`. **Do not merge
+  them** — they predate the niri rewrite and would reintroduce `hardware.opengl`,
+  `sound.enable`, Hyprland greetd, etc. Safe to delete once `main` is fast-forwarded.
 
 ## Verification checklist before proposing a change
 
 ```bash
 nix flake check --no-build
 nix eval --raw --impure --expr 'let f = builtins.getFlake (toString ./.); in
-  f.nixosConfigurations.desktop.config.home-manager.users.nasir.programs.niri.finalConfig' | niri validate
+  f.nixosConfigurations.desktop.config.home-manager.users.nasir.programs.niri.finalConfig' > /tmp/niri.kdl
+niri validate -c /tmp/niri.kdl
 ```
+
+`.githooks/pre-push` runs the first line on every push (`git push --no-verify` to bypass).
 
 Assertions are the fastest way to prove compositor wiring is coherent — deliberately break a
 host (`--impure --expr` with `extendModules` + `mkForce`) and check the error message names the
