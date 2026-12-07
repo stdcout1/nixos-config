@@ -164,10 +164,10 @@ instead of shipping a static file, precisely because the dpms command differs pe
 
 Weekly (Sun 04:00 UTC) or manual `workflow_dispatch`. Never merges; you do.
 
-1. `update`: `nix flake update nixpkgs home-manager nur hardware spicetify-nix niri` on `niri`,
-   opens/refreshes PR `bump/nixpkgs` → `niri` (label `nixpkgs-bump`). `pi`, `llm-agents`,
-   `adthand` are deliberately not bumped (see TODO.md). Skips if `bump/nixpkgs` already carries
-   fix commits, so an unreviewed fix is never force-reset.
+1. `update`: `nix flake update` (every input) on `niri`, opens/refreshes PR `bump/nixpkgs` →
+   `niri` (label `nixpkgs-bump`) with a per-input before/after/compare table. A PR opens whenever
+   `flake.lock` changes at all. Skips if `bump/nixpkgs` already carries fix commits, so an
+   unreviewed fix is never force-reset. `adthand` pins a `cargoHash`, so its bumps may need a new hash.
 2. `build` (matrix laptop/desktop): `nothing-but-nix` frees ~100 GB for `/nix`, then flake check,
    full `system.build.toplevel`, and `niri validate` / `Hyprland --verify-config`.
 3. `report`: one PR comment per run — **Safe to merge** or **Changes needed** — with a

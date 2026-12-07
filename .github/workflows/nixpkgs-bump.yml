@@ -20,7 +20,6 @@ permissions:
 env:
   BASE: niri
   BRANCH: bump/nixpkgs
-  INPUTS: nixpkgs home-manager nur hardware spicetify-nix niri
   NIX_CONF: |
     build-dir = /nix/build
     extra-substituters = https://nix-community.cachix.org https://niri-epireyn.cachix.org
@@ -50,7 +49,7 @@ jobs:
         if: ${{ !inputs.verify }}
         run: |
           if git fetch -q origin "$BRANCH" 2>/dev/null; then
-            extra=$(git rev-list --count --invert-grep --grep='^flake.lock: bump nixpkgs' "HEAD..FETCH_HEAD")
+            extra=$(git rev-list --count --invert-grep --grep='^flake.lock: bump' "HEAD..FETCH_HEAD")
             if [ "$extra" -gt 0 ]; then
               echo "::warning::$BRANCH carries $extra fix commit(s) not on $BASE; merge or close that PR before the next bump"
               echo "skip=true" >>"$GITHUB_OUTPUT"
@@ -60,17 +59,28 @@ jobs:
       - id: bump
         if: ${{ !inputs.verify && steps.guard.outputs.skip != 'true' }}
         run: |
-          rev() { jq -r '.nodes[.nodes.root.inputs.nixpkgs].locked | "\(.rev) \(.lastModified)"' flake.lock; }
-          read -r old old_ts <<<"$(rev)"
-          read -ra inputs <<<"$INPUTS"
-          nix flake update "${inputs[@]}"
-          read -r new new_ts <<<"$(rev)"
+          cp flake.lock "$RUNNER_TEMP/old.lock"
+          nix flake update
+          table=$(jq -r -n --slurpfile o "$RUNNER_TEMP/old.lock" --slurpfile n flake.lock '
+            def info(l; i): (l.nodes.root.inputs[i]) as $k | if $k == null then {} else (l.nodes[$k].locked // {}) end;
+            def short: if . == null then "-" else .[0:7] end;
+            def day: if . == null then "-" else (todate | .[0:10]) end;
+            def link(o; n):
+              if n.type == "github" and o.rev != null and o.rev != n.rev
+              then "[compare](https://github.com/\(n.owner)/\(n.repo)/compare/\(o.rev)...\(n.rev))"
+              else "" end;
+            $o[0] as $o | $n[0] as $n
+            | $n.nodes.root.inputs | keys[] as $i
+            | info($o; $i) as $a | info($n; $i) as $b
+            | select($a.rev != $b.rev or $a.narHash != $b.narHash)
+            | "| \($i) | `\($a.rev | short)` \($a.lastModified | day) | `\($b.rev | short)` \($b.lastModified | day) | \(link($a; $b)) |"')
+          date=$(jq -r '.nodes[.nodes.root.inputs.nixpkgs].locked.lastModified | todate | .[0:10]' flake.lock)
           {
-            echo "old=$old"
-            echo "new=$new"
-            echo "old_date=$(date -u -d "@$old_ts" +%F)"
-            echo "new_date=$(date -u -d "@$new_ts" +%F)"
-            if [ "$old" != "$new" ]; then echo "changed=true"; else echo "changed=false"; fi
+            echo "date=$date"
+            if git diff --quiet flake.lock; then echo "changed=false"; else echo "changed=true"; fi
+            echo "table<<EOF_TABLE"
+            echo "$table"
+            echo "EOF_TABLE"
           } >>"$GITHUB_OUTPUT"
 
       - id: cpr
@@ -81,14 +91,15 @@ jobs:
           base: ${{ env.BASE }}
           delete-branch: true
           add-paths: flake.lock
-          commit-message: "flake.lock: bump nixpkgs to ${{ steps.bump.outputs.new_date }}"
-          title: "flake.lock: bump nixpkgs to ${{ steps.bump.outputs.new_date }}"
+          commit-message: "flake.lock: bump inputs (nixpkgs ${{ steps.bump.outputs.date }})"
+          title: "flake.lock: bump inputs (nixpkgs ${{ steps.bump.outputs.date }})"
           labels: nixpkgs-bump
           body: |
-            Automated weekly bump of `${{ env.INPUTS }}`.
+            Automated weekly `nix flake update` of every input.
 
-            nixpkgs `${{ steps.bump.outputs.old }}` (${{ steps.bump.outputs.old_date }}) → `${{ steps.bump.outputs.new }}` (${{ steps.bump.outputs.new_date }})
-            https://github.com/NixOS/nixpkgs/compare/${{ steps.bump.outputs.old }}...${{ steps.bump.outputs.new }}
+            | input | before | after | |
+            |---|---|---|---|
+            ${{ steps.bump.outputs.table }}
 
             Both hosts are built in CI and the verdict is posted as a comment below.
             If the build breaks, Claude attempts a fix commit on this branch and the build is re-run once.
@@ -108,7 +119,7 @@ jobs:
           fi
           if [ -n "$PR" ]; then echo "build=true"; else echo "build=false"; fi >>"$GITHUB_OUTPUT"
           echo "pr=$PR" >>"$GITHUB_OUTPUT"
-          [ -n "$PR" ] && echo "Building PR #$PR" || echo "Nothing to build: nixpkgs unchanged or no open bump PR"
+          [ -n "$PR" ] && echo "Building PR #$PR" || echo "Nothing to build: flake.lock unchanged or no open bump PR"
 
   build:
     needs: update
@@ -333,12 +344,12 @@ jobs:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ secrets.GITHUB_TOKEN }}
           prompt: |
-            You are fixing a NixOS flake after an automated nixpkgs bump (PR #${{ env.PR }}, branch ${{ env.BRANCH }}).
-            The only change on this branch so far is flake.lock (inputs: ${{ env.INPUTS }}).
+            You are fixing a NixOS flake after an automated `nix flake update` of every input (PR #${{ env.PR }}, branch ${{ env.BRANCH }}).
+            The only change on this branch so far is flake.lock; `git diff origin/${{ env.BASE }} -- flake.lock` shows which inputs moved.
 
             Read AGENTS.md and TODO.md first and follow them strictly, in particular:
             write no code comments, keep host differences in hosts/<host>/, never edit /etc/nixos,
-            leave system.stateVersion alone, and never revert or pin back the nixpkgs bump itself.
+            leave system.stateVersion alone, and never revert or pin back any input bump in flake.lock.
 
             CI results are in ci-logs/result-<host>/ for laptop and desktop:
             `status` is pass/fail, `stage` is the step that failed, `log` is the full output,
