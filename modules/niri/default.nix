@@ -146,11 +146,6 @@ in
           focus-ring = {
             enable = false;
           };
-          border.active.gradient = {
-            from = "red";
-            to = "blue";
-            in' = "oklch shorter hue";
-          };
 
           shadow.enable = true;
           # default-column-display = "tabbed";
