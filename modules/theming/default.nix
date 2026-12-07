@@ -30,6 +30,7 @@ in
     gtk.cursorTheme.size = 24;
 
     home.pointerCursor = {
+      enable = true;
       gtk.enable = true;
       package = pkgs.simp1e-cursors;
       name = "Simp1e-Gruvbox-Dark";

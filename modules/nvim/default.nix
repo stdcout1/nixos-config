@@ -76,8 +76,8 @@ in
       haskell-language-server
 
       # Elixir
-      elixir
-      elixir-ls
+      beamPackages.elixir
+      beamPackages.elixir-ls
 
       # LaTex 
 

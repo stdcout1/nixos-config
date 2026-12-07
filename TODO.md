@@ -127,9 +127,9 @@ hardware validation, not configuration.
 ### Phase 2 — desktop-specific behaviour — done
 
 - [x] Outputs and lid split per host: laptop keeps `eDP-1` @ scale 2 + lid hibernate; desktop
-      gets `DP-2 { 1920x1080@144, position x=-1920 }` and `HDMI-A-1 { 1920x1080@144, x=0 }`,
-      no lid handler. Verified by diffing `programs.niri.finalConfig` laptop vs desktop.
-- [x] Workspace→output mapping: `workspace "2" → DP-2`, `workspace "3" → HDMI-A-1`
+      gets `DP-1 { 1920x1080@144, position x=-1920 }` and `HDMI-A-1 { 1920x1080@144, x=0 }`,
+      no lid handler. Verified by diffing `programs.niri.finalConfigFile` laptop vs desktop.
+- [x] Workspace→output mapping: `workspace "2" → DP-1`, `workspace "3" → HDMI-A-1`
       (niri's first *used* workspace is 2, matching `Mod+1`). `hyprland_desktop.conf` pairs
       the same two monitors.
 - [x] `niri/workspaces` instead of `hyprland/workspaces`, chosen from
@@ -142,7 +142,7 @@ hardware validation, not configuration.
 
 - [x] `nix flake check --no-build` on both hosts.
 - [x] Toplevel dry-build resolves for both compositors on both hosts.
-- [x] `programs.niri.finalConfig` laptop vs desktop differs only as intended.
+- [x] `programs.niri.finalConfigFile` laptop vs desktop differs only as intended.
 - [x] **Full closure build on the laptop**: `nixos-rebuild build --flake .#desktop` →
       `/nix/store/r7zrghl65zs901hr3624sdn221q676yd-nixos-system-desktop-26.11.20260616.567a49d`.
       The desktop closure now exists on this laptop; it is *not* in the desktop's store, so the

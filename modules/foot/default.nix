@@ -12,9 +12,10 @@ in
       settings = {
         main = {
           font = "JetBrainsMono Nerd Font:size=11, Kawkab Mono:size=11";
+          initial-color-theme = "dark";
         };
         colors-dark = {
-          # cursor = "dcdfe4";
+          cursor = "dcdfe4 a3b3cc";
           foreground = "dcdfe4";
           background = "000000"; # emo black
 

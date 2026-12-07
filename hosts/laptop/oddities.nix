@@ -64,6 +64,7 @@
     "idea-ultimate"
     "stremio-server"
     "stremio-linux-shell"
+    "copilot-language-server"
   ];
 
 }

@@ -96,6 +96,8 @@ in
   
         #workspaces button {
           margin-right: 10px;
+          padding: 0;
+          min-width: 0;
           color: #ffffff;
         }
         #workspaces button:hover, #workspaces button:active {

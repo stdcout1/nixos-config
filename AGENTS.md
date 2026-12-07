@@ -3,7 +3,7 @@
 Personal NixOS + Home Manager flake for two machines:
 
 - `laptop` — Framework 12th-gen Intel, 2x scale on eDP-1
-- `desktop` — Intel iGPU disabled + NVIDIA RTX 4070 SUPER, DP-2 + HDMI-A-1
+- `desktop` — Intel iGPU disabled + NVIDIA RTX 4070 SUPER, DP-1 + HDMI-A-1
 
 Everything user-facing is Home Manager; NixOS config is only hardware/services/security.
 `main` is stale. **`niri` is the integration branch**; `compositor-selection` is the branch
@@ -33,9 +33,9 @@ HYPR_CONFIG_DIR=/tmp /nix/store/*hyprland-0.55.4/bin/.Hyprland-wrapped --verify-
 
 # niri validates the generated KDL (`niri validate` with no -c reads the
 # live config instead, and piping it makes nix fail with "Broken pipe")
-nix eval --raw --impure --expr 'let f = builtins.getFlake (toString ./.); in
-  f.nixosConfigurations.desktop.config.home-manager.users.nasir.programs.niri.finalConfig' > /tmp/niri.kdl
-niri validate -c /tmp/niri.kdl
+nix build --no-link --print-out-paths --impure --expr 'let f = builtins.getFlake (toString ./.); in
+  f.nixosConfigurations.desktop.config.home-manager.users.nasir.programs.niri.finalConfigFile' \
+  | xargs -r niri validate -c
 ```
 
 New files must be `git add`ed before any `nix` command — the flake is `git+file://` and Nix
@@ -146,9 +146,9 @@ instead of shipping a static file, precisely because the dpms command differs pe
 
 ```bash
 nix flake check --no-build
-nix eval --raw --impure --expr 'let f = builtins.getFlake (toString ./.); in
-  f.nixosConfigurations.desktop.config.home-manager.users.nasir.programs.niri.finalConfig' > /tmp/niri.kdl
-niri validate -c /tmp/niri.kdl
+nix build --no-link --print-out-paths --impure --expr 'let f = builtins.getFlake (toString ./.); in
+  f.nixosConfigurations.desktop.config.home-manager.users.nasir.programs.niri.finalConfigFile' \
+  | xargs -r niri validate -c
 ```
 
 `.githooks/pre-push` runs the first line on every push (`git push --no-verify` to bypass).

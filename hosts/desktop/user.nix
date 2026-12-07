@@ -33,5 +33,7 @@
     stremio.enable = true;
     steam.enable = true;
     minecraft.enable = true;
+
+    pi.enable = true;
   };
 }

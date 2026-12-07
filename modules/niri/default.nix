@@ -76,7 +76,7 @@ in
             };
           })
           (mkIf desktop.enable {
-            "DP-2" = {
+            "DP-1" = {
               mode = {
                 width = 1920;
                 height = 1080;
@@ -107,7 +107,7 @@ in
 
         workspaces = mkIf desktop.enable {
           "2" = {
-            open-on-output = "DP-2";
+            open-on-output = "DP-1";
           };
           "3" = {
             open-on-output = "HDMI-A-1";

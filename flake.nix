@@ -32,7 +32,7 @@
       url = "github:stdcout1/adthand/interval";
     };
 
-    niri.url = "github:sodiboo/niri-flake";
+    niri.url = "github:epireyn/niri-flake";
 
     pi.url = "github:lukasl-dev/pi.nix";
 
