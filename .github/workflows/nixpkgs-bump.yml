@@ -1,0 +1,407 @@
+name: nixpkgs bump
+
+on:
+  schedule:
+    - cron: "0 4 * * 0"
+  workflow_dispatch:
+    inputs:
+      verify:
+        description: "Only rebuild the existing bump PR branch (used after an auto-fix commit)"
+        type: boolean
+        default: false
+
+concurrency:
+  group: nixpkgs-bump
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  BASE: niri
+  BRANCH: bump/nixpkgs
+  INPUTS: nixpkgs home-manager nur hardware spicetify-nix niri
+  NIX_CONF: |
+    build-dir = /nix/build
+    extra-substituters = https://nix-community.cachix.org https://niri-epireyn.cachix.org
+    extra-trusted-public-keys = nix-community.cachix.org-1:mB9FSh9qf2dCimDSUo8Zy7bkq5CX+/rkCWyvRCYg3Fs= niri-epireyn.cachix.org-1:tlVyFN7CtsDT+ZcLPS+ekFWeT1X6X4OqvWqbBMyIzFA=
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    outputs:
+      build: ${{ steps.decide.outputs.build }}
+      pr: ${{ steps.decide.outputs.pr }}
+    steps:
+      - uses: actions/checkout@v7
+        if: ${{ !inputs.verify }}
+        with:
+          ref: ${{ env.BASE }}
+
+      - uses: cachix/install-nix-action@v32
+        if: ${{ !inputs.verify }}
+        with:
+          github_access_token: ${{ secrets.GITHUB_TOKEN }}
+
+      - id: guard
+        if: ${{ !inputs.verify }}
+        run: |
+          if git fetch -q origin "$BRANCH" 2>/dev/null; then
+            extra=$(git rev-list --count --invert-grep --grep='^flake.lock: bump nixpkgs' "HEAD..FETCH_HEAD")
+            if [ "$extra" -gt 0 ]; then
+              echo "::warning::$BRANCH carries $extra fix commit(s) not on $BASE; merge or close that PR before the next bump"
+              echo "skip=true" >>"$GITHUB_OUTPUT"
+            fi
+          fi
+
+      - id: bump
+        if: ${{ !inputs.verify && steps.guard.outputs.skip != 'true' }}
+        run: |
+          rev() { jq -r '.nodes[.nodes.root.inputs.nixpkgs].locked | "\(.rev) \(.lastModified)"' flake.lock; }
+          read -r old old_ts <<<"$(rev)"
+          read -ra inputs <<<"$INPUTS"
+          nix flake update "${inputs[@]}"
+          read -r new new_ts <<<"$(rev)"
+          {
+            echo "old=$old"
+            echo "new=$new"
+            echo "old_date=$(date -u -d "@$old_ts" +%F)"
+            echo "new_date=$(date -u -d "@$new_ts" +%F)"
+            if [ "$old" != "$new" ]; then echo "changed=true"; else echo "changed=false"; fi
+          } >>"$GITHUB_OUTPUT"
+
+      - id: cpr
+        if: ${{ !inputs.verify && steps.bump.outputs.changed == 'true' }}
+        uses: peter-evans/create-pull-request@v8
+        with:
+          branch: ${{ env.BRANCH }}
+          base: ${{ env.BASE }}
+          delete-branch: true
+          add-paths: flake.lock
+          commit-message: "flake.lock: bump nixpkgs to ${{ steps.bump.outputs.new_date }}"
+          title: "flake.lock: bump nixpkgs to ${{ steps.bump.outputs.new_date }}"
+          labels: nixpkgs-bump
+          body: |
+            Automated weekly bump of `${{ env.INPUTS }}`.
+
+            nixpkgs `${{ steps.bump.outputs.old }}` (${{ steps.bump.outputs.old_date }}) → `${{ steps.bump.outputs.new }}` (${{ steps.bump.outputs.new_date }})
+            https://github.com/NixOS/nixpkgs/compare/${{ steps.bump.outputs.old }}...${{ steps.bump.outputs.new }}
+
+            Both hosts are built in CI and the verdict is posted as a comment below.
+            If the build breaks, Claude attempts a fix commit on this branch and the build is re-run once.
+            Nothing here merges automatically.
+
+      - id: decide
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERIFY: ${{ inputs.verify }}
+          CHANGED: ${{ steps.bump.outputs.changed }}
+          PR: ${{ steps.cpr.outputs.pull-request-number }}
+        run: |
+          if [ "$VERIFY" = "true" ]; then
+            PR=$(gh pr list -R "$GITHUB_REPOSITORY" --head "$BRANCH" --state open --json number -q '.[0].number')
+          elif [ "$CHANGED" != "true" ]; then
+            PR=
+          fi
+          if [ -n "$PR" ]; then echo "build=true"; else echo "build=false"; fi >>"$GITHUB_OUTPUT"
+          echo "pr=$PR" >>"$GITHUB_OUTPUT"
+          [ -n "$PR" ] && echo "Building PR #$PR" || echo "Nothing to build: nixpkgs unchanged or no open bump PR"
+
+  build:
+    needs: update
+    if: needs.update.outputs.build == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      matrix:
+        host: [laptop, desktop]
+    env:
+      HOST: ${{ matrix.host }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.BRANCH }}
+          fetch-depth: 0
+
+      - uses: wimpysworld/nothing-but-nix@v12
+        with:
+          hatchet-protocol: rampage
+          witness-carnage: true
+
+      - uses: cachix/install-nix-action@v32
+        with:
+          github_access_token: ${{ secrets.GITHUB_TOKEN }}
+          extra_nix_config: ${{ env.NIX_CONF }}
+
+      - name: Build
+        run: |
+          out="$RUNNER_TEMP/result-$HOST"
+          mkdir -p "$out"
+          echo fail >"$out/status"
+
+          versions() {
+            nix eval --json "$1#nixosConfigurations.$HOST.config" --apply '
+              c: {
+                nixos = c.system.nixos.version;
+                kernel = c.boot.kernelPackages.kernel.version;
+                mesa = c.hardware.graphics.package.version or null;
+                nvidia = if builtins.elem "nvidia" c.services.xserver.videoDrivers then c.hardware.nvidia.package.version else null;
+                niri = if c.system.compositor == "niri" then c.programs.niri.package.version or null else null;
+                hyprland = if c.system.compositor == "hyprland" then c.programs.hyprland.package.version or null else null;
+                waybar = c.home-manager.users.nasir.programs.waybar.package.version or null;
+              }'
+          }
+
+          stage() {
+            local name=$1; shift
+            echo "$name" >"$out/stage"
+            echo "::group::$name" >&2
+            echo "===== $name" >>"$out/log"
+            "$@" > >(tee -a "$out/log") 2> >(tee -a "$out/log" >&2)
+            local rc=$?
+            echo "::endgroup::" >&2
+            return $rc
+          }
+
+          validate() {
+            local comp cfg pkg
+            comp=$(nix eval --raw ".#nixosConfigurations.$HOST.config.system.compositor")
+            local hm="f.nixosConfigurations.$HOST.config.home-manager.users.nasir"
+            if [ "$comp" = niri ]; then
+              cfg=$(nix build --no-link --print-out-paths --impure --expr "let f = builtins.getFlake (toString ./.); in $hm.programs.niri.finalConfigFile")
+              pkg=$(nix build --no-link --print-out-paths --impure --expr "let f = builtins.getFlake (toString ./.); in $hm.programs.niri.package")
+              "$pkg/bin/niri" validate -c "$cfg"
+            else
+              cfg=$(nix build --no-link --print-out-paths --impure --expr "let f = builtins.getFlake (toString ./.); in $hm.xdg.configFile.\"hypr/hyprland.lua\".source")
+              pkg=$(nix build --no-link --print-out-paths --impure --expr "let f = builtins.getFlake (toString ./.); in f.nixosConfigurations.$HOST.config.programs.hyprland.package")
+              bin="$pkg/bin/.Hyprland-wrapped"; [ -x "$bin" ] || bin="$pkg/bin/Hyprland"
+              HYPR_CONFIG_DIR="$RUNNER_TEMP" "$bin" --verify-config -c "$cfg"
+            fi
+          }
+
+          git worktree add --detach "$RUNNER_TEMP/base" "origin/$BASE"
+          versions "$RUNNER_TEMP/base" >"$out/old.json" || echo '{}' >"$out/old.json"
+
+          stage "flake check" nix flake check --no-build || exit 0
+          stage "evaluate versions" versions . >"$out/new.json" || exit 0
+          stage "build toplevel" nix build --no-link --print-out-paths ".#nixosConfigurations.$HOST.config.system.build.toplevel" || exit 0
+          stage "validate compositor config" validate || exit 0
+
+          toplevel=$(nix build --no-link --print-out-paths ".#nixosConfigurations.$HOST.config.system.build.toplevel")
+          nix path-info -Sh "$toplevel" | awk '{print $2 " " $3}' >"$out/size"
+          echo pass >"$out/status"
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: result-${{ matrix.host }}
+          path: ${{ runner.temp }}/result-${{ matrix.host }}
+          if-no-files-found: ignore
+
+  report:
+    needs: [update, build]
+    if: always() && needs.update.outputs.build == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+    outputs:
+      ok: ${{ steps.report.outputs.ok }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: results
+
+      - id: report
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ needs.update.outputs.pr }}
+          VERIFY: ${{ inputs.verify }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          ok=true
+          body="$RUNNER_TEMP/body.md"
+          : >"$body.hosts"
+          for h in laptop desktop; do
+            d="results/result-$h"
+            status=$(cat "$d/status" 2>/dev/null || echo fail)
+            stage=$(cat "$d/stage" 2>/dev/null || echo "job crashed before recording a stage")
+            {
+              if [ "$status" = pass ]; then
+                echo "### \`$h\` ✅ builds ($(cat "$d/size" 2>/dev/null))"
+              else
+                ok=false
+                echo "### \`$h\` ❌ failed at: $stage"
+              fi
+              if [ -s "$d/new.json" ]; then
+                echo
+                echo "| | before | after |"
+                echo "|---|---|---|"
+                jq -r -n --slurpfile o "$d/old.json" --slurpfile n "$d/new.json" '
+                  ($o[0] // {}) as $o | $n[0] as $n
+                  | $n | keys[] as $k
+                  | select($n[$k] != null or $o[$k] != null)
+                  | "| \($k) | \($o[$k] // "-") | \(if $o[$k] == $n[$k] then "=" else "**\($n[$k] // "-")**" end) |"'
+              fi
+              if [ "$status" != pass ] && [ -s "$d/log" ]; then
+                echo
+                echo "<details><summary>last 80 log lines</summary>"
+                echo
+                echo '```'
+                sed 's/\x1b\[[0-9;]*m//g' "$d/log" | tail -n 80
+                echo '```'
+                echo "</details>"
+              fi
+              echo
+            } >>"$body.hosts"
+          done
+
+          {
+            if [ "$ok" = true ]; then
+              echo "## ✅ Safe to merge"
+              echo
+              echo "Both hosts evaluate, build their full system closure, and pass compositor config validation."
+              [ "$VERIFY" = true ] && echo "This is the re-check after the auto-fix commit; review that commit before merging."
+            elif [ "$VERIFY" = true ]; then
+              echo "## ❌ Still failing after the auto-fix commit"
+              echo
+              echo "Needs a human. No further automatic attempts will be made for this bump."
+            else
+              echo "## ❌ Changes needed"
+              echo
+              echo "Handing the failure to Claude for an automatic fix attempt; it will reply here."
+            fi
+            echo
+            cat "$body.hosts"
+            echo "[workflow run]($RUN_URL)"
+          } >"$body"
+
+          gh label create nixpkgs-bump -R "$GITHUB_REPOSITORY" --color 0e8a16 --force >/dev/null
+          gh label create safe-to-merge -R "$GITHUB_REPOSITORY" --color 0e8a16 --force >/dev/null
+          gh label create needs-changes -R "$GITHUB_REPOSITORY" --color d93f0b --force >/dev/null
+          if [ "$ok" = true ]; then
+            gh pr edit "$PR" -R "$GITHUB_REPOSITORY" --add-label safe-to-merge --remove-label needs-changes || true
+          else
+            gh pr edit "$PR" -R "$GITHUB_REPOSITORY" --add-label needs-changes --remove-label safe-to-merge || true
+          fi
+          gh pr comment "$PR" -R "$GITHUB_REPOSITORY" --body-file "$body"
+          echo "ok=$ok" >>"$GITHUB_OUTPUT"
+
+  fix:
+    needs: [update, report]
+    if: always() && needs.report.outputs.ok == 'false' && !inputs.verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+      actions: write
+      id-token: write
+    env:
+      PR: ${{ needs.update.outputs.pr }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.BRANCH }}
+          fetch-depth: 0
+
+      - uses: wimpysworld/nothing-but-nix@v12
+        with:
+          hatchet-protocol: rampage
+          witness-carnage: true
+
+      - uses: cachix/install-nix-action@v32
+        with:
+          github_access_token: ${{ secrets.GITHUB_TOKEN }}
+          extra_nix_config: ${{ env.NIX_CONF }}
+
+      - uses: actions/download-artifact@v8
+        with:
+          path: ci-logs
+
+      - run: printf 'ci-logs\nresult*\n' >>.git/info/exclude
+
+      - id: claude
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          prompt: |
+            You are fixing a NixOS flake after an automated nixpkgs bump (PR #${{ env.PR }}, branch ${{ env.BRANCH }}).
+            The only change on this branch so far is flake.lock (inputs: ${{ env.INPUTS }}).
+
+            Read AGENTS.md and TODO.md first and follow them strictly, in particular:
+            write no code comments, keep host differences in hosts/<host>/, never edit /etc/nixos,
+            leave system.stateVersion alone, and never revert or pin back the nixpkgs bump itself.
+
+            CI results are in ci-logs/result-<host>/ for laptop and desktop:
+            `status` is pass/fail, `stage` is the step that failed, `log` is the full output,
+            `old.json`/`new.json` are key package versions before/after.
+
+            Diagnose each failure and make the smallest source change that fixes it
+            (renamed/removed options or packages, changed hashes, new assertions, etc).
+            Verify with `nix flake check --no-build`, then
+            `nix build --no-link .#nixosConfigurations.<host>.config.system.build.toplevel` for each failing host.
+            New files must be `git add`ed before nix can see them. Do not commit or push; the workflow does that.
+
+            If a failure cannot be fixed safely in this repo (e.g. an upstream nixpkgs regression),
+            change nothing for it and explain why in the summary, with what the maintainer should do.
+          claude_args: |
+            --max-turns 80
+            --allowedTools "Read,Edit,Write,Glob,Grep,Bash(nix flake check:*),Bash(nix build:*),Bash(nix eval:*),Bash(nix log:*),Bash(nix path-info:*),Bash(nix why-depends:*),Bash(nix search:*),Bash(nix-prefetch-url:*),Bash(nix store prefetch-file:*),Bash(git add:*),Bash(git diff:*),Bash(git status:*),Bash(git log:*),Bash(git show:*)"
+            --disallowedTools "Bash(git commit:*),Bash(git push:*),Bash(gh:*)"
+            --json-schema '{"type":"object","properties":{"fixed":{"type":"boolean","description":"true if every failing host now builds"},"commit_title":{"type":"string","description":"one-line commit subject, under 72 chars"},"summary":{"type":"string","description":"markdown: what broke, what was changed and why, anything the maintainer should double-check"}},"required":["fixed","commit_title","summary"]}'
+
+      - name: Commit, reply, re-verify
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RESULT: ${{ steps.claude.outputs.structured_output }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          [ -n "$RESULT" ] || RESULT='{"fixed":false,"commit_title":"","summary":"Claude did not produce a result; see the workflow run."}'
+          title=$(jq -r '.commit_title' <<<"$RESULT")
+          fixed=$(jq -r '.fixed' <<<"$RESULT")
+          jq -r '.summary' <<<"$RESULT" >"$RUNNER_TEMP/summary.md"
+
+          git add -A
+          if git diff --cached --quiet; then
+            {
+              echo "## 🛑 No automatic fix"
+              echo
+              cat "$RUNNER_TEMP/summary.md"
+              echo
+              echo "[workflow run]($RUN_URL)"
+            } | gh pr comment "$PR" -R "$GITHUB_REPOSITORY" --body-file -
+            exit 0
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -q -m "${title:-fix build after nixpkgs bump}" -m "$(cat "$RUNNER_TEMP/summary.md")" -m "Co-authored-by: Claude <noreply@anthropic.com>"
+          git push origin "HEAD:$BRANCH"
+
+          {
+            echo "## 🔧 Auto-fix pushed: $(git rev-parse --short HEAD)"
+            echo
+            [ "$fixed" = true ] || echo "> Claude reports this is a **partial** fix."
+            echo
+            cat "$RUNNER_TEMP/summary.md"
+            echo
+            echo '<details><summary>diff</summary>'
+            echo
+            echo '```diff'
+            git show --stat --patch --format= HEAD | head -n 400
+            echo '```'
+            echo '</details>'
+            echo
+            echo "Re-running both host builds to verify. [workflow run]($RUN_URL)"
+          } | gh pr comment "$PR" -R "$GITHUB_REPOSITORY" --body-file -
+
+          gh workflow run nixpkgs-bump.yml -R "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME" -f verify=true

@@ -160,6 +160,27 @@ instead of shipping a static file, precisely because the dpms command differs pe
   are on `niri` now). Do not resurrect a branch per device — that pattern is what rotted for a
   year; see Track 1 in `TODO.md`.
 
+## Automated nixpkgs bump (`.github/workflows/nixpkgs-bump.yml`)
+
+Weekly (Sun 04:00 UTC) or manual `workflow_dispatch`. Never merges; you do.
+
+1. `update`: `nix flake update nixpkgs home-manager nur hardware spicetify-nix niri` on `niri`,
+   opens/refreshes PR `bump/nixpkgs` → `niri` (label `nixpkgs-bump`). `pi`, `llm-agents`,
+   `adthand` are deliberately not bumped (see TODO.md). Skips if `bump/nixpkgs` already carries
+   fix commits, so an unreviewed fix is never force-reset.
+2. `build` (matrix laptop/desktop): `nothing-but-nix` frees ~100 GB for `/nix`, then flake check,
+   full `system.build.toplevel`, and `niri validate` / `Hyprland --verify-config`.
+3. `report`: one PR comment per run — **Safe to merge** or **Changes needed** — with a
+   before/after version table (nixos, kernel, mesa, nvidia, niri, waybar) and the failing log tail;
+   labels `safe-to-merge` / `needs-changes`.
+4. `fix` (failure only): `claude-code-action` diagnoses from the logs under AGENTS.md rules, the
+   workflow commits its diff to the PR branch, comments the summary + diff, then dispatches itself
+   with `verify=true` to rebuild once. A failing verify run says "needs a human" and stops.
+
+Setup: Settings → Actions → General → "Allow GitHub Actions to create and approve pull
+requests", and a `CLAUDE_CODE_OAUTH_TOKEN` secret (`claude setup-token`). Schedules only run
+from the default branch, so the workflow must be on `main`.
+
 ## Verification checklist before proposing a change
 
 ```bash
