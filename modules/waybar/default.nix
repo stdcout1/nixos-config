@@ -97,8 +97,8 @@ in
         }
   
         #workspaces button {
-          margin-right: 10px;
-          padding: 0;
+          margin-right: 4px;
+          padding: 0 6px;
           min-width: 0;
           color: #ffffff;
         }
