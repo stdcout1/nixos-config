@@ -52,6 +52,7 @@
             { networking.hostName = hostname; }
             # General configuration (users, networking, sound, etc)
             ./modules/system/configuration.nix
+            niri.nixosModules.binary-cache
             # Hardware config (bootloader, kernel modules, filesystems, etc)
             (./. + "/hosts/${hostname}/hardware-configuration.nix")
             (./. + "/hosts/${hostname}/system.nix")
