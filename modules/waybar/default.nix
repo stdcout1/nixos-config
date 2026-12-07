@@ -63,6 +63,8 @@ in
 
           "network" = {
             format = "{essid}";
+            format-ethernet = "󰈀";
+            format-linked = "󰈀";
             format-disconnected = "Disconnected";
           };
         };
@@ -109,7 +111,8 @@ in
         }
 
         #network {
-          margin-right: 7px;		
+          margin-right: 7px;
+          font-family: "JetBrainsMono Nerd Font Mono";
         }
 
         #battery {
