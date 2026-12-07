@@ -8,8 +8,7 @@
     # hardware
     hardware.url = "github:nixos/nixos-hardware";
 
-    # home manager -- follows nixpkgs so there is a single nixpkgs in the
-    # lock file (was 8 copies before, which silently doubled every rebuild)
+    # home manager
     home-manager = {
       url = "github:nix-community/home-manager";
       inputs.nixpkgs.follows = "nixpkgs";

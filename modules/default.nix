@@ -4,9 +4,7 @@
 {
   home.stateVersion = "23.05";
   imports = [
-    # shared session glue: assertions + programs every compositor needs
     ./desktop
-    # gui
     ./firefox
     ./dunst
     ./hyprland

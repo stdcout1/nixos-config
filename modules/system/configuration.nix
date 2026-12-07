@@ -48,13 +48,8 @@
 
   services.gnome.gnome-keyring.enable = true; #for git auth
 
-  # hyprlock is the locker for both compositors, so its pam service is always
-  # defined. nixpkgs' programs.hyprlock would also force-enable the nixpkgs
-  # hypridle service, which this repo manages itself in modules/hypridle.
   security.pam.services.hyprlock.text = "auth include login";
 
-  # Compositor selection lives in modules/system/default.nix; each branch wires
-  # the NixOS side of that session (portal, polkit, xwayland, session package).
   programs.niri.enable = config.system.compositor == "niri";
   programs.hyprland.enable = config.system.compositor == "hyprland";
 

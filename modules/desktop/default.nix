@@ -4,8 +4,6 @@ with lib;
 
 let
   cfg = config.desktop;
-  # compositor this home-manager profile was configured for, set system-side in
-  # hosts/<host>/system.nix
   compositor = osConfig.system.compositor;
   awww-randomize = pkgs.writeShellScriptBin "awww-randomize" ''${builtins.readFile ./awww-randomize.sh}'';
 in
@@ -66,7 +64,6 @@ in
       }
     ];
 
-    # Needed by every compositor, not by one of them in particular.
     home.packages = with pkgs; [
       awww
       wl-clipboard

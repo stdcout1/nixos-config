@@ -154,8 +154,9 @@ Phase 3 — validate and land
 
 ### Hyprland keybind mirror (m00211 — done, verified by the real parser)
 
-`modules/hyprland/hyprland.conf` mirrors `modules/niri/default.nix`, one `# niri:` comment per
-bind. Verified with `Hyprland --verify-config` (`config ok`), not just eval.
+`modules/hyprland/hyprland.conf` mirrors `modules/niri/default.nix`. The binds carry no markers
+(see the no-comments rule in `AGENTS.md`), so read both files side by side when changing either.
+Verified with `Hyprland --verify-config` (`config ok`), not just eval.
 
 | niri | hyprland |
 |---|---|

@@ -11,9 +11,6 @@ in
     programs.hyprlock = {
       enable = true;
       settings = {
-        # Only the laptop has a fingerprint reader (services.fprintd in
-        # hosts/laptop/oddities.nix); asking hyprlock for one on the desktop
-        # makes every unlock wait for a sensor that is not there.
         auth.fingerprint.enabled = !config.desktop.enable;
         background = [
           {

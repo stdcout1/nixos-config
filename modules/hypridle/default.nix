@@ -4,7 +4,6 @@ with lib;
 
 let
     cfg = config.modules.hypridle;
-    # how this compositor blanks the screen; hyprctl only exists under hyprland
     dpmsOff = if osConfig.system.compositor == "niri"
       then "niri msg action power-off-monitors"
       else "hyprctl dispatch dpms off";
@@ -16,8 +15,6 @@ in {
   config = mkIf cfg.enable {
       home.packages = [pkgs.hypridle];
 
-      # Generated rather than copied from ./hypridle.conf because the dpms
-      # commands are compositor-specific; the rest of the file is verbatim.
       home.file.".config/hypr/hypridle.conf".text = ''
         general {
             lock_cmd = hyprlock                     # dbus/sysd lock command (loginctl lock-session)

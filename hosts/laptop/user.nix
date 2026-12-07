@@ -3,15 +3,12 @@
 {
   imports = [ ../../modules/default.nix ];
 
-  # Laptop: internal panel, lid switch, fingerprint reader.
   config.desktop.enable = false;
 
   config.modules = {
-    # compositor -- pick exactly one, see modules/desktop/default.nix
     niri.enable = true;
     # hyprland.enable = true;
 
-    # the session itself (started by both compositors)
     hyprlock.enable = true;
     hypridle.enable = true;
 
@@ -39,7 +36,6 @@
     # rmapi.enable = true;
     pi.enable = true;
 
-    # builds for the desktop are delegated to it, see modules/nix
     nix.enable = true;
     nix.remoteBuilds = [ "desktop" ];
   };

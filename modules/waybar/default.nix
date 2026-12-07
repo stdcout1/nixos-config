@@ -4,8 +4,6 @@ with lib;
 let
   cfg = config.modules.waybar;
   adthand = inputs.adthand.packages.${pkgs.stdenv.system}.default;
-  # waybar ships a workspaces module per compositor, and the wrong one stays
-  # permanently empty instead of erroring.
   workspacesModule =
     if osConfig.system.compositor == "niri" then "niri/workspaces" else "hyprland/workspaces";
 
@@ -58,7 +56,6 @@ in
             format = "{:%a %m/%d %I:%M}";
           };
 
-          # the desktop has no battery; an always-empty module looks broken
           battery = mkIf (!config.desktop.enable) {
             tooltip = false;
           };

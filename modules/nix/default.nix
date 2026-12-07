@@ -33,8 +33,6 @@ in
         maxJobs = 4;
         sshUser = config.home.username;
         sshKey = "${config.home.homeDirectory}/.ssh/id_ed25519";
-        # Otherwise ssh-ng refuses the first connection to an unknown host.
-        # Filled from the machine's DNS name; the key is not verified here.
         publicHostKey = null;
       }) cfg.remoteBuilds;
     };

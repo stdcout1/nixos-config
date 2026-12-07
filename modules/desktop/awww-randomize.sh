@@ -20,8 +20,6 @@ export AWWW_TRANSITION_STEP=2
 INTERVAL=300
 
 while true; do
-	# An empty directory used to spin this loop at 100% CPU forever (the inner
-	# `while read` never ran). Bail out and retry later instead.
 	if ! find "$1" -maxdepth 1 -type f -print -quit | grep -q .; then
 		echo "awww-randomize: no images in $1, sleeping ${INTERVAL}s" >&2
 		sleep $INTERVAL

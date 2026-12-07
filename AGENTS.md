@@ -13,8 +13,8 @@ that makes the compositor a per-host choice (see Branches).
 
 ```bash
 nix flake check --no-build                      # eval both hosts (fast gate)
-nix build --dry-run .#nixosConfigurations.laptop # eval + resolve closure
-nixos-rebuild switch --flake .#laptop           # apply locally
+nixos-rebuild dry-build --flake .#laptop         # eval + resolve the closure
+nixos-rebuild switch --flake .#laptop            # apply locally
 sudo nixos-rebuild switch --flake .#desktop --target-host root@desktop --build-host localhost
 ```
 
@@ -27,9 +27,11 @@ nix eval --raw --impure --expr 'let f = builtins.getFlake (toString ./.); in
   f.nixosConfigurations.laptop.config.home-manager.users.nasir.wayland.windowManager.hyprland.extraConfig' > /tmp/hypr.conf
 HYPR_CONFIG_DIR=/tmp /nix/store/*hyprland-0.55.4/bin/.Hyprland-wrapped --verify-config -c /tmp/hypr.conf
 
-# niri validates the generated KDL
+# niri validates the generated KDL (`niri validate` with no -c reads the
+# live config instead, and piping it makes nix fail with "Broken pipe")
 nix eval --raw --impure --expr 'let f = builtins.getFlake (toString ./.); in
-  f.nixosConfigurations.desktop.config.home-manager.users.nasir.programs.niri.finalConfig' | niri validate
+  f.nixosConfigurations.desktop.config.home-manager.users.nasir.programs.niri.finalConfig' > /tmp/niri.kdl
+niri validate -c /tmp/niri.kdl
 ```
 
 New files must be `git add`ed before any `nix` command — the flake is `git+file://` and Nix
@@ -60,6 +62,12 @@ Conventions:
 - Host differences belong in `hosts/<host>/*`, not in `if hostname == "..."` inside shared modules.
 - New module → add `./name` to `modules/default.nix`, then enable it in the host `user.nix`.
 - Use `programs.niri.settings` (typed/validated), not `programs.niri.config` raw KDL.
+- **Write no comments in code.** No explanatory `#` lines, no per-line `# niri:` annotations,
+  no section banners, no inline "why" comments in `.nix`, `.conf`, `.sh` or any other config.
+  Nix `description = ''…''` on options is allowed (it is a value the tooling reads, not a
+  comment). Rationale and cross-file relationships belong in `AGENTS.md` / `TODO.md`, which are
+  the only place a maintainer should have to read. Boilerplate every file already had (e.g. the
+  hyprland wiki URLs) stays; new commentary does not get added.
 
 ## Compositor selection (one, never both)
 
@@ -84,14 +92,14 @@ instead of shipping a static file, precisely because the dpms command differs pe
 
 ## Known traps (verified, do not "fix" blindly)
 
-1. **Hyprland keybinds mirror Niri, not hyprland defaults.** `modules/hyprland/hyprland.conf`
-   carries a `# niri: <chord> <action>` comment on almost every bind. Keep the two in sync:
-   changing a bind in `modules/niri/default.nix` means changing the mirrored line too.
+1. **Hyprland keybinds mirror Niri, not hyprland defaults.** `modules/hyprland/hyprland.conf` is
+   edited in lockstep with `modules/niri/default.nix`; the full mapping table lives in `TODO.md`.
+   There are no in-file markers, so read both files side by side.
 2. **Hyprland has no column model.** Niri's columns/tabs map onto hyprland *groups*
    (`togglegroup`, `moveintogroup`, `moveoutofgroup`, `changegroupactive`), and sizing maps onto
    master-layout `layoutmsg` (`orientationcycle`, `splitratio`, `swapwithmaster`). A few niri
-   actions are intentionally unbound under hyprland (overview→scratchpad, column-last,
-   `set-window-height`, shortcut-inhibit) and say so in a comment.
+   actions are intentionally unbound under hyprland: overview (uses scratchpad instead),
+   column-last, `set-window-height`, and shortcut-inhibit.
 3. **`gestures:workspace_swipe*` was removed in hyprland 0.55.4** — `--verify-config` rejects it.
    The equivalent is `gesture = 3, horizontal, workspace`. `focusmaster` is a `layoutmsg`
    parameter, not a dispatcher (`bind = ..., focusmaster` fails verification).
@@ -113,9 +121,9 @@ instead of shipping a static file, precisely because the dpms command differs pe
     source of truth.
 11. `system.stateVersion = "23.05"` in `modules/system/configuration.nix` while the running
     system is 26.11 — leave stateVersion alone unless doing an explicit migration.
-12. **`nix build .#nixosConfigurations.<host>` fails** with `'...type' is not a string but a set`.
-    Use `nix build --impure --expr '...(getFlake (toString ./.)).nixosConfigurations.<host>.config.system.build.toplevel'`
-    or plain `nixos-rebuild`.
+12. **`nix build .#nixosConfigurations.<host>` fails** with `error: 'nixosConfigurations.laptop.type' is
+    not a string but a set`. Use `nixos-rebuild dry-build --flake .#<host>`, or
+    `nix build --impure --expr '...(getFlake (toString ./.)).nixosConfigurations.<host>.config.system.build.toplevel'`.
 
 ## Branches
 

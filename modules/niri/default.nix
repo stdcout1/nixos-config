@@ -58,22 +58,15 @@ in
   ];
   options.modules.niri = { enable = mkEnableOption "niri"; };
   config = mkIf cfg.enable {
-    # The system side (programs.niri.enable, portal, polkit, pam) is wired from
-    # modules/system/configuration.nix via system.compositor, not from here:
-    # home-manager cannot set NixOS options.
     home.packages = [
       pkgs.xwayland-satellite
     ];
     programs.niri = {
       enable = true;
       settings = {
-        # xwayland-satellite is niri's XWayland; hyprland brings its own.
         spawn-at-startup = map (command: { inherit command; })
           (desktop.sessionCommands ++ [ [ "xwayland-satellite" ] ]);
 
-        # Monitor layout is per-machine: the laptop has one internal panel at
-        # scale 2, the desktop has two 1080p panels side by side (same geometry
-        # as the `monitor=`/`workspace=` lines in hyprland_desktop.conf).
         outputs = mkMerge [
           (mkIf (!desktop.enable) {
             "eDP-1" = {
@@ -112,8 +105,6 @@ in
           })
         ];
 
-        # niri's first *used* workspace is 2 (see the workspace binds below), so
-        # mirror hyprland's `workspace = 2, monitor:DP-2, default:true` there.
         workspaces = mkIf desktop.enable {
           "2" = {
             open-on-output = "DP-2";
@@ -136,7 +127,6 @@ in
         environment = {
           DISPLAY = ":0";
         } // optionalAttrs desktop.enable {
-          # nvidia, mirroring modules/hyprland/hyprland_desktop.conf
           LIBVA_DRIVER_NAME = "nvidia";
           GBM_BACKEND = "nvidia-drm";
           __GLX_VENDOR_LIBRARY_NAME = "nvidia";
@@ -180,8 +170,6 @@ in
 
         screenshot-path = "~/stuff/pictures/screenshots/%Y-%m-%dT%H:%M:%S.png";
 
-        # The lid switch only exists on the laptop; binding it on the desktop
-        # made niri hibernate the desktop on an event that never fires.
         switch-events = mkIf (!desktop.enable) {
           lid-close.action.spawn = [ "sh" "-c" "systemctl" "hibernate" ];
         };
