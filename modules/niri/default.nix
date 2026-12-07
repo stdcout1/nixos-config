@@ -138,7 +138,7 @@ in
         layout = {
           background-color = "#111111";
           gaps = 2;
-          border.width = 4;
+          border.enable = false;
           always-center-single-column = true;
           empty-workspace-above-first = true;
 
