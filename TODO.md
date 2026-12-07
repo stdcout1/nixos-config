@@ -143,9 +143,11 @@ hardware validation, not configuration.
       monitors at 144 Hz with the right positions, no lid handler, suspend/hibernate,
       lock (hyprlock, no fingerprint prompt), waybar under systemd
       (`systemctl --user status waybar`), awww wallpapers, audio and brightness keys.
-- [ ] Drop `modules/nix/remoteBuilds` (or leave it disabled) until the desktop has a stable
-      name — today it writes `ssh-ng://nasir@desktop` into `~/.config/nix/machines` for a host
-      that does not resolve, so every laptop build stalls then falls back.
+- [x] `remoteBuilds` dropped from `hosts/laptop/user.nix` (`nix.enable` alone now): it wrote
+      `ssh-ng://nasir@desktop` into `~/.config/nix/machines` for a host that does not resolve,
+      so every laptop build stalled then fell back. `modules/nix/` keeps the option for when
+      the desktop has a stable name; verified `buildMachines = []`, `distributedBuilds = false`
+      and no `~/.config/nix/machines` is generated.
 - [ ] First `main` fast-forward only after the desktop has booted cleanly.
 
 ### Hyprland — kept as the alternate compositor

@@ -35,6 +35,5 @@
     pi.enable = true;
 
     nix.enable = true;
-    nix.remoteBuilds = [ "desktop" ];
   };
 }
