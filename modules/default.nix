@@ -9,9 +9,7 @@
     ./dunst
     ./hyprland
     ./niri
-    ./rofi-wayland
     ./fuzzel
-    ./bemenu
     ./waybar
     ./foot
     ./fish
@@ -39,7 +37,6 @@
     ./minecraft
 
     #programming
-    ./jetbrains
     ./nvim
     ./pi
   ];

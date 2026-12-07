@@ -6,7 +6,10 @@
     nixpkgs.url = "github:nixos/nixpkgs/nixos-unstable";
 
     # hardware
-    hardware.url = "github:nixos/nixos-hardware";
+    hardware = {
+      url = "github:nixos/nixos-hardware";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
 
     # home manager
     home-manager = {
@@ -17,6 +20,7 @@
     # nur
     nur = {
       url = "github:nix-community/NUR";
+      inputs.nixpkgs.follows = "nixpkgs";
     };
 
     spicetify-nix = {
@@ -68,7 +72,7 @@
                 #(import ./overlays)
               ];
             }
-          ] ++ (if hostname == "laptop" then [ hardware.nixosModules.framework-12th-gen-intel ] else [ hardware.nixosModules.common-gpu-intel-disable ]);
+          ] ++ (if hostname == "laptop" then [ hardware.nixosModules.framework-12th-gen-intel ] else [ ]);
           specialArgs = { inherit inputs; };
         };
 

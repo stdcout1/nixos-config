@@ -15,8 +15,6 @@
     # gui
     firefox.enable = true;
     dunst.enable = true;
-    # rofi-wayland.enable = true;
-    # bemenu.enable = true;
     fuzzel.enable = true;
     waybar.enable = true;
     foot.enable = true;
