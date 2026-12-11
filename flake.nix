@@ -38,6 +38,12 @@
 
     llm-agents.url = "github:numtide/llm-agents.nix";
 
+    feynman = {
+      url = "github:stdcout1/feynman";
+      inputs.nixpkgs.follows = "nixpkgs";
+      inputs.llm-agents.follows = "llm-agents";
+    };
+
   };
 
   # taken from https://github.com/notusknot/dotfiles-nix/blob/main/flake.nix 

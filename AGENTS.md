@@ -73,6 +73,8 @@ modules/hyprland/         hyprland home config; binds mirror modules/niri/defaul
 modules/nix/              user-level nix client (distributed build machines; off by default)
 modules/pi/               pi coding agent: mcp-nixos MCP server, npm extensions/, claude+herdr,
                           workmux, pi-claude-code (git-pinned Claude subscription provider)
+modules/feynman/          feynman research agent (input fused from github:stdcout1/feynman);
+                          programs.feynman.enable + preview (pandoc)
 modules/waybar/, modules/scripts/, modules/xdg/, modules/theming/, ...
 .githooks/pre-push        nix flake check --no-build (enable: core.hooksPath=.githooks)
 ```
@@ -201,6 +203,16 @@ instead of shipping a static file, precisely because the dpms command differs pe
     `~/.ssh/known_hosts` are **not** managed by nix; copy both to a new machine by hand.
     `programs.ssh.enable` makes `~/.ssh/config` a store symlink, so a hand-written config must be
     moved aside before the first switch or Home Manager refuses to clobber it.
+
+17. **feynman follows both `nixpkgs` and `llm-agents`.** `feynman.inputs.nixpkgs.follows = "nixpkgs"`
+    builds it against our pin; `feynman.inputs.llm-agents.follows = "llm-agents"` reuses the
+    `claude-code` already in the closure from `modules/pi` instead of a second build from
+    feynman's own llm-agents pin (left unpinned it built a private `claude-code-2.1.341` and put
+    a second `claude` on `PATH`). Upstream deliberately does not follow llm-agents' *nixpkgs*
+    (only tested and cached at its own pin); we follow the llm-agents flake itself, which is
+    what `modules/pi` already pins, so the `claude` binary is shared. Feynman's
+    `claudeCode.enable` (default true, inherited from its HM module) points
+    `FEYNMAN_CLAUDE_CODE_EXECUTABLE` at that driver's `bin/claude`.
 
 ## Branches
 

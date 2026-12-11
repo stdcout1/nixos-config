@@ -33,6 +33,7 @@
     stremio.enable = true;
     # rmapi.enable = true;
     pi.enable = true;
+    feynman.enable = true;
 
     nix.enable = true;
   };

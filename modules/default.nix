@@ -24,6 +24,7 @@
     ./zathura
     ./git
     ./stremio
+    ./feynman
     ./hyprlock
     ./hypridle
     # cli
