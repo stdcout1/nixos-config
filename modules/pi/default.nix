@@ -1,8 +1,17 @@
-{ inputs, lib, config, ... }:
+{ inputs, lib, config, pkgs, ... }:
 
 with lib;
-let cfg = config.modules.pi;
+let
+  cfg = config.modules.pi;
 
+  mcp-nixos = pkgs.writeShellScriptBin "mcp-nixos" ''
+    export PATH=${makeBinPath [ config.nix.package ]}:$PATH
+    exec ${getExe pkgs.mcp-nixos} "$@"
+  '';
+
+  extensions = pkgs.callPackage ./extensions { };
+  extensionPath = name: "${extensions}/node_modules/${name}";
+  claudeCode = pkgs.callPackage ./pi-claude-code.nix { };
 in
 {
   imports = [
@@ -13,6 +22,46 @@ in
     programs.pi.coding-agent = {
       enable = true;
       settings = { };
+      extensions = map extensionPath [
+        "@juicesharp/rpiv-ask-user-question"
+        "billion-context"
+        "openwiki"
+        "pi-advisor-flow"
+        "pi-subagents"
+        "pi-web-access"
+      ] ++ [ claudeCode ];
+      mcp.mcpServers = {
+        nixos = {
+          command = "${mcp-nixos}/bin/mcp-nixos";
+          description = "Search NixOS packages and options, Home Manager, flakes, the wiki and nix.dev.";
+        };
+        open-design = {
+          command = getExe pkgs.openssh;
+          args = [ "-T" "od-mcp" ];
+          timeout = 300;
+          description = "OpenDesign on design.nasirk.ca: list/create design projects, start design runs, read and write artifacts.";
+        };
+      };
     };
+
+    programs.ssh = {
+      enable = true;
+      enableDefaultConfig = false;
+      settings.od-mcp = {
+        HostName = "mc.nasirk.ca";
+        User = "od-mcp";
+        IdentityFile = "~/.ssh/od-mcp";
+        IdentitiesOnly = true;
+        BatchMode = true;
+        ServerAliveInterval = 30;
+      };
+    };
+
+    home.packages = with inputs.llm-agents.packages.${pkgs.stdenv.hostPlatform.system}; [
+      claude-code
+      herdr
+      mcp-nixos
+      workmux
+    ];
   };
 }

@@ -71,6 +71,8 @@ modules/system/configuration.nix   shared NixOS config (boot, net, pipewire, fon
 modules/niri/             programs.niri.settings (KDL schema API), binds helper
 modules/hyprland/         hyprland home config; binds mirror modules/niri/default.nix
 modules/nix/              user-level nix client (distributed build machines; off by default)
+modules/pi/               pi coding agent: mcp-nixos MCP server, npm extensions/, claude+herdr,
+                          workmux, pi-claude-code (git-pinned Claude subscription provider)
 modules/waybar/, modules/scripts/, modules/xdg/, modules/theming/, ...
 .githooks/pre-push        nix flake check --no-build (enable: core.hooksPath=.githooks)
 ```
@@ -81,6 +83,18 @@ Conventions:
 - Host differences belong in `hosts/<host>/*`, not in `if hostname == "..."` inside shared modules.
 - New module → add `./name` to `modules/default.nix`, then enable it in the host `user.nix`.
 - Use `programs.niri.settings` (typed/validated), not `programs.niri.config` raw KDL.
+- **pi npm extensions are one npm project.** `modules/pi/extensions/package.json` pins every
+  extension; `modules/pi/default.nix` passes each `node_modules/<pkg>` **directory** through
+  `programs.pi.coding-agent.extensions` (→ repeated `--extension`). Passing the directory (not
+  `dist/index.js`) matters: `package-manager.ts:resolveLocalExtensionSource` treats a directory
+  as a package and `collectPackageResources` folds in the `pi` manifest's `skills`/`prompts`, so
+  the bundled 4 skills and 6 prompts load. A single file loads that one extension only
+  (verified: dir = 33 extension cmds + 6 prompts + 4 skills, `bundle/index.js` = 21 + 0 + 0).
+  Bump versions → `npm install --package-lock-only --ignore-scripts --legacy-peer-deps` →
+  recompute `npmDepsHash`. `--legacy-peer-deps` is required because `@earendil-works/pi-*`,
+  `typebox`, `jsdom` and `mermaid` are peer deps that pi itself provides; installing copies
+  would shadow pi's module mapping. `npmRebuildFlags = [ "--ignore-scripts" ]` keeps
+  `better-sqlite3` and `pi-advisor-flow`'s bun preinstall check out of the sandbox.
 - **Write no comments in code.** No explanatory `#` lines, no per-line `# niri:` annotations,
   no section banners, no inline "why" comments in `.nix`, `.conf`, `.sh` or any other config.
   Nix `description = ''…''` on options is allowed (it is a value the tooling reads, not a
@@ -149,6 +163,44 @@ instead of shipping a static file, precisely because the dpms command differs pe
     both niri and hyprland reach. Listing `[ "waybar" ]` in `sessionCommands` as well starts a second
     instance at login (two overlapping bars); `pgrep -af waybar` showed both. dunst is the mirror case:
     its unit is D-Bus activated only, so it *does* need the `sessionCommands` entry.
+
+14. **A `pi install`ed copy of a nix-packaged extension breaks pi outright.** Pi dedupes packages
+    by identity, and `npm:pi-subagents@0.90.0` vs
+    `local:/nix/store/…/pi-subagents` are different identities → `Tool "subagent" conflicts
+    with …` for every tool, and *nothing* loads (verified: 0 extensions, 0 prompts, 0 skills).
+    The same holds with the store path supplied via `-e` instead of `settings.packages`.
+    `~/.pi/agent/settings.json` must keep `packages: []`, and `~/.pi/agent/npm/node_modules`
+    must not contain any of the six. pi.nix merges `settings` with a shallow
+    `jq '.[0] * .[1]'`, so declaring `packages` there would clobber what `pi install` writes;
+    that is why `modules/pi/default.nix` uses `extensions` (`-e` dirs) instead.
+    Metadata differs from a real install — pi reports `origin=cli, scope=temporary` rather than
+    `origin=package, scope=user` — which costs exactly two things: no per-package changelog
+    notice, and `-ne`/`--no-extensions` does not switch them off (`resource-loader.ts` always
+    merges `cliEnabledExtensions`; verified: settings-declared package drops to 0 extension
+    commands under `-ne`, the `-e` layout keeps all 19 non-builtin ones). Resources are
+    byte-identical otherwise.
+
+15. **`pi-claude-code` is git-only and shipped as raw TypeScript.** Not on npm (the
+    `pi-claude-code` package there is an unrelated TUI/theme project). It has no build step —
+    pi loads `./src/index.ts` directly, resolving its `.ts` siblings and importing
+    `@earendil-works/pi-ai` through pi's own mapping — so `modules/pi/pi-claude-code.nix` is a
+    plain `fetchFromGitHub` + `cp -r src package.json`, no node_modules and no `buildNpmPackage`.
+    `src/inert-mcp.mjs` must stay beside the sources: `claude-cli.ts:978` resolves it via
+    `new URL("./inert-mcp.mjs", import.meta.url)`. Upstream has no tags, so the rev is HEAD of
+    `main` and the version is `0.1.0-unstable-<date>`; bump rev + hash together.
+    It needs `claude` on `PATH` at runtime (supplied by llm-agents' `claude-code`), and
+    `/claude-code-status` reports "installed and logged in" only when Claude Code's own
+    credentials exist — pi never reads or stores them.
+
+16. **`open-design` MCP is stdio over ssh, not a URL.** `modules/pi/default.nix` declares the
+    `open-design` entry (`ssh -T od-mcp`, `timeout = 300` because design runs are slow) and the
+    `od-mcp` Host block via `programs.ssh.settings`. The server side is
+    `services.open-design.mcp.authorizedKeys` (open-design `nix/module.nix`, used by the server's
+    `apps/open-design.nix`): the `od-mcp` user's key is forced to `open-design mcp`, so `id` and
+    port forwarding are refused. The private key `~/.ssh/od-mcp` and the `mc.nasirk.ca` line in
+    `~/.ssh/known_hosts` are **not** managed by nix; copy both to a new machine by hand.
+    `programs.ssh.enable` makes `~/.ssh/config` a store symlink, so a hand-written config must be
+    moved aside before the first switch or Home Manager refuses to clobber it.
 
 ## Branches
 

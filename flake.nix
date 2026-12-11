@@ -36,6 +36,8 @@
 
     pi.url = "github:lukasl-dev/pi.nix";
 
+    llm-agents.url = "github:numtide/llm-agents.nix";
+
   };
 
   # taken from https://github.com/notusknot/dotfiles-nix/blob/main/flake.nix 
