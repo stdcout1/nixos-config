@@ -213,7 +213,11 @@ instead of shipping a static file, precisely because the dpms command differs pe
     what `modules/pi` already pins, so the `claude` binary is shared. Feynman's
     `claudeCode.enable` (default true, inherited from its HM module) points
     `PI_CLAUDE_CODE_COMMAND` at that driver's `bin/claude`, which the bundled
-    `pi-claude-code` extension runs as its `claude-code/...` provider. The extension is
+    `pi-claude-code` extension runs as its `claude-code/...` provider. Feynman saves that
+    provider's default itself (`saveDefaultModelSpec`, after `claude auth status` names a
+    signed-in account) because the extension's models only exist once Pi loads it: setup
+    counts such a default as configured instead of re-prompting, and a non-interactive run
+    starts with it. The extension is
     fetched in `nix/package.nix` at a pinned rev and copied into Feynman's
     `node_modules`, so Feynman names it with `--extension` on every launch; the old
     `claude-agent-sdk` preset and its `claude-bridge` provider are gone (`claude-bridge.json`

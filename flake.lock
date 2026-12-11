@@ -120,11 +120,11 @@
         "nixpkgs-x86_64-darwin": "nixpkgs-x86_64-darwin"
       },
       "locked": {
-        "lastModified": 1796980529,
-        "narHash": "sha256-BLSsK4dz3JFe4ofQIsm+S++p5s6NoHs7GYoC+Uls2ck=",
+        "lastModified": 1797011771,
+        "narHash": "sha256-dj2nh+dJCw1DD6OPsl3EzpvsL6xrutJSkHi8KWC6WOw=",
         "owner": "stdcout1",
         "repo": "feynman",
-        "rev": "f74c499cee5dd1c8a7142cdf56cc1a9f87a53aaa",
+        "rev": "2536e7af9a7d8b8af079ab4827f23896e5954950",
         "type": "github"
       },
       "original": {
