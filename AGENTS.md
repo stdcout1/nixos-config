@@ -212,7 +212,12 @@ instead of shipping a static file, precisely because the dpms command differs pe
     (only tested and cached at its own pin); we follow the llm-agents flake itself, which is
     what `modules/pi` already pins, so the `claude` binary is shared. Feynman's
     `claudeCode.enable` (default true, inherited from its HM module) points
-    `FEYNMAN_CLAUDE_CODE_EXECUTABLE` at that driver's `bin/claude`.
+    `PI_CLAUDE_CODE_COMMAND` at that driver's `bin/claude`, which the bundled
+    `pi-claude-code` extension runs as its `claude-code/...` provider. The extension is
+    fetched in `nix/package.nix` at a pinned rev and copied into Feynman's
+    `node_modules`, so Feynman names it with `--extension` on every launch; the old
+    `claude-agent-sdk` preset and its `claude-bridge` provider are gone (`claude-bridge.json`
+    and `~/.feynman/claude-code/claude` are dead files a machine may still carry).
 
 ## Branches
 
