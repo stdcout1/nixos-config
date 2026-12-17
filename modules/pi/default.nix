@@ -12,6 +12,7 @@ let
   extensions = pkgs.callPackage ./extensions { };
   extensionPath = name: "${extensions}/node_modules/${name}";
   claudeCode = pkgs.callPackage ./pi-claude-code.nix { };
+  llmAgents = inputs.llm-agents.packages.${pkgs.stdenv.hostPlatform.system};
 in
 {
   imports = [
@@ -21,7 +22,12 @@ in
   config = mkIf cfg.enable {
     programs.pi.coding-agent = {
       enable = true;
-      settings = { };
+      settings = {
+        defaultTools = [ "+codemode" ];
+      };
+      rules = ''
+        NEVER add a Co-Authored-By trailer or any other co-author attribution to git commits. Do not include "Generated with" or similar agent attribution in commits or PR descriptions either.
+      '';
       extensions = map extensionPath [
         "@juicesharp/rpiv-ask-user-question"
         "billion-context"
@@ -57,11 +63,26 @@ in
       };
     };
 
-    home.packages = with inputs.llm-agents.packages.${pkgs.stdenv.hostPlatform.system}; [
+    programs.herdr = {
+      enable = true;
+      package = llmAgents.herdr;
+    };
+
+    programs.herdr.desktop = {
+      enable = true;
+      package = llmAgents.herdr-app;
+      mutableSettings = true;
+      settings.telemetry = false;
+    };
+
+    programs.herdr.core = {
+      enable = true;
+      package = llmAgents.herdr-core;
+    };
+
+    home.packages = with llmAgents; [
       claude-code
-      herdr
       mcp-nixos
-      workmux
     ];
   };
 }
