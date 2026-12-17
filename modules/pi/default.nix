@@ -67,6 +67,14 @@ in
     programs.herdr = {
       enable = true;
       package = llmAgents.herdr;
+      mutableSettings = true;
+      settings = {
+        onboarding = false;
+        ui.sidebar.agents.rows = [
+          [ "state_icon" "workspace" "tab" ]
+          [ "agent" "state_text" ]
+        ];
+      };
     };
 
     programs.herdr.desktop = {
