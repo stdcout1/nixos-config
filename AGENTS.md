@@ -72,7 +72,8 @@ modules/niri/             programs.niri.settings (KDL schema API), binds helper
 modules/hyprland/         hyprland home config; binds mirror modules/niri/default.nix
 modules/nix/              user-level nix client (distributed build machines; off by default)
 modules/pi/               pi coding agent: mcp-nixos MCP server, npm extensions/, claude+herdr,
-                          pi-claude-code (git-pinned Claude subscription provider)
+                          pi-claude-code (git-pinned Claude subscription provider),
+                          pstack (input `ppstack`; its statechart Lean/TLC paths go in sessionVariables)
 modules/feynman/          feynman research agent (input fused from github:stdcout1/feynman);
                           programs.feynman.enable + preview (pandoc)
 modules/waybar/, modules/scripts/, modules/xdg/, modules/theming/, ...

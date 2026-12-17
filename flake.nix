@@ -38,6 +38,13 @@
 
     llm-agents.url = "github:numtide/llm-agents.nix";
 
+    # pstack for pi (port of cursor/plugins pstack onto pi-subagents)
+    ppstack = {
+      url = "github:stdcout1/ppstack";
+      inputs.nixpkgs.follows = "nixpkgs";
+      inputs.pi.follows = "pi";
+    };
+
     feynman = {
       url = "github:stdcout1/feynman";
       inputs.nixpkgs.follows = "nixpkgs";

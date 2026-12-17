@@ -530,6 +530,29 @@
         "type": "github"
       }
     },
+    "ppstack": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ],
+        "pi": [
+          "pi"
+        ]
+      },
+      "locked": {
+        "lastModified": 1797520432,
+        "narHash": "sha256-poj5T79gLHyi6QFE68aK0myEAwlg4Eg1bI+GeMoHYSw=",
+        "owner": "stdcout1",
+        "repo": "ppstack",
+        "rev": "77efcced7b3344cf6f4f077baef09806363ed1d7",
+        "type": "github"
+      },
+      "original": {
+        "owner": "stdcout1",
+        "repo": "ppstack",
+        "type": "github"
+      }
+    },
     "root": {
       "inputs": {
         "adthand": "adthand",
@@ -541,6 +564,7 @@
         "nixpkgs": "nixpkgs_4",
         "nur": "nur",
         "pi": "pi",
+        "ppstack": "ppstack",
         "spicetify-nix": "spicetify-nix"
       }
     },

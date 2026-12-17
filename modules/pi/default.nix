@@ -13,6 +13,7 @@ let
   extensionPath = name: "${extensions}/node_modules/${name}";
   claudeCode = pkgs.callPackage ./pi-claude-code.nix { };
   llmAgents = inputs.llm-agents.packages.${pkgs.stdenv.hostPlatform.system};
+  ppstack = inputs.ppstack.packages.${pkgs.stdenv.hostPlatform.system};
 in
 {
   imports = [
@@ -35,7 +36,7 @@ in
         "pi-advisor-flow"
         "pi-subagents"
         "pi-web-access"
-      ] ++ [ claudeCode ];
+      ] ++ [ claudeCode ppstack.pstack ];
       mcp.mcpServers = {
         nixos = {
           command = "${mcp-nixos}/bin/mcp-nixos";
@@ -84,5 +85,10 @@ in
       claude-code
       mcp-nixos
     ];
+
+    # pstack's statechart skill finds its pinned Lean 4.34.1, TLC, and Java through these, so it
+    # never downloads them. Not added to home.packages: Lean bundles clang libs that collide
+    # with clang-tools in the profile.
+    home.sessionVariables = ppstack.statechartToolchain.passthru.env;
   };
 }
