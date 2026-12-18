@@ -6,8 +6,7 @@ Personal NixOS + Home Manager flake for two machines:
 - `desktop` — Intel iGPU disabled + NVIDIA RTX 4070 SUPER, DP-1 + HDMI-A-1
 
 Everything user-facing is Home Manager; NixOS config is only hardware/services/security.
-`main` is stale. **`niri` is the integration branch**; `compositor-selection` is the branch
-that makes the compositor a per-host choice (see Branches).
+Both hosts default to Niri. Hyprland is an alternate per-host choice.
 
 ## Quick commands
 
@@ -18,8 +17,13 @@ nixos-rebuild switch --flake .#laptop            # apply locally
 nixos-rebuild build --flake .#desktop            # build the other host here first
 ```
 
-Each host is switched **on that host** (`git pull` + `nixos-rebuild switch`). There is no
-remote activation: `desktop` has no DNS entry, and remote builds are off.
+Each host is switched **on that host** (`git pull` + `nixos-rebuild switch --flake .#<host>`).
+Keep a previous bootable generation for rollback. There is no remote activation: `desktop`
+has no DNS entry, and remote builds are off.
+
+Don't delete `/etc/nix` when cleaning up `/etc/nixos`: it enables `nix-command flakes`.
+A flake switch restores it; `NIX_CONFIG='experimental-features = nix-command flakes' nix …`
+is a temporary workaround for bare `nix` commands.
 
 `nix flake check` passing does **not** mean the config is right — it only proves it evaluates.
 Two cheap checks that catch real mistakes:
@@ -125,17 +129,36 @@ The compositor module owns its dependencies — hosts never wire these themselve
 The locker (`hyprlock`) and idler (`hypridle`) are shared; both are picked from
 `osConfig.system.compositor` inside their modules. `modules/hypridle` generates the config
 instead of shipping a static file, precisely because the dpms command differs per compositor.
+The spelling `adthand-dameon` in `modules/desktop/default.nix` matches the upstream binary.
+
+### Hyprland keybind mapping
+
+Read `modules/niri/default.nix` and `modules/hyprland/hyprland.lua` side by side when editing binds.
+Hyprland has no column model, so several chords use groups or master-layout actions instead.
+
+| Chord | Niri | Hyprland |
+|---|---|---|
+| `Mod+1..9` / `Mod+Ctrl+1..9` | Focus / move window to workspace 2..10 | Same; also move with `Mod+Shift+1..9`. `Mod+0` / `Mod+Shift+0` focus / move to workspace 11 |
+| `Mod+Space` | Toggle tabbed column | `hl.dsp.group.toggle()` |
+| `Mod+Comma` / `Mod+Period` | Consume / expel window | `hl.dsp.window.move({ into_group = "left" })` / `{ out_of_group = true }` |
+| `Mod+Tab` / `Mod+Shift+Tab` | Focus next / previous window or column | `hl.dsp.group.next()` / `hl.dsp.group.prev()` |
+| `Mod+R` | Cycle preset width | `hl.dsp.layout("orientationcycle left top right bottom")` |
+| `Mod+Minus/Plus` | Change column width by 10% | `splitratio` on `Mod+Minus/Equal` |
+| `Mod+Shift+Minus/Plus` | Change window height by 10% | `swapwithmaster` on `Mod+Shift+Minus/Equal` |
+| `Mod+C` | Center column | `hl.dsp.window.center()` |
+| `Mod+F` / `Mod+Shift+F` | Maximize column / fullscreen window | Maximize / fullscreen window with `hl.dsp.window.fullscreen(...)` |
+| `Mod+O` | Overview | Scratchpad via `hl.dsp.workspace.toggle_special()` |
+| `Mod+Home/End` | Focus first / last column; add `Ctrl` to move the column | `focusmaster` on `Mod+Home`; no `End` or `Ctrl` variants |
+| `Print` / `Mod+Print` / `Mod+Shift+S` | Select area / window / screen screenshot | `screenshot copysave output` / `active` / `screen` |
+
+Shortcut inhibit (`Mod+Shift+Escape`) and dynamic cast (`Mod+Insert`, `Mod+Shift+Insert`,
+`Mod+Delete`) are unbound in the Hyprland config.
 
 ## Known traps (verified, do not "fix" blindly)
 
-1. **Hyprland keybinds mirror Niri, not hyprland defaults.** `modules/hyprland/hyprland.lua` is
-   edited in lockstep with `modules/niri/default.nix`; the full mapping table lives in `TODO.md`.
-   There are no in-file markers, so read both files side by side.
-2. **Hyprland has no column model.** Niri's columns/tabs map onto hyprland *groups*
-   (`hl.dsp.group.toggle`, `hl.dsp.window.move({ into_group = ... })`, `hl.dsp.group.next/prev`),
-   and sizing maps onto master-layout `hl.dsp.layout(...)` (`orientationcycle`, `splitratio`,
-   `swapwithmaster`). A few niri actions are intentionally unbound under hyprland: overview
-   (uses scratchpad instead), column-last, `set-window-height`, and shortcut-inhibit.
+1. **Hyprland keybinds mirror Niri, not Hyprland defaults.** Update both configs together.
+2. **Hyprland has no column model.** Preserve the deliberate substitutions in the
+   [keybind mapping](#hyprland-keybind-mapping).
 3. **Hyprland 0.57 removed hyprlang.** `.conf` files are no longer read at all; the config must
    be Lua (`hl.*`) and the Home Manager module must use `configType = "lua"`. Use
    `Hyprland --verify-config -c <generated hyprland.lua>` for validation.
@@ -153,11 +176,11 @@ instead of shipping a static file, precisely because the dpms command differs pe
    and contributed nothing — its import was dropped. Adding it back does not disable the iGPU.
 9. **Dead by design, not by accident**: `hosts/desktop/virt.nix` (VFIO) is kept but imported
    from nowhere — `# ./virt.nix` in `hosts/desktop/hardware-configuration.nix` is commented.
-   Do not delete it; see the nixpkgs-bump section of `TODO.md`.
-10. **`/etc/nixos/configuration.nix` is a stale 2023 copy.** Do not edit it; the flake is the
-    source of truth.
-11. `system.stateVersion = "23.05"` in `modules/system/configuration.nix` while the running
-    system is 26.11 — leave stateVersion alone unless doing an explicit migration.
+   Do not delete it; see [desktop VFIO](TODO.md#deferred-desktop-vfio).
+10. **The flake, not `/etc/nixos/configuration.nix`, is the source of truth.** Some machines
+    may still have the old copy; do not edit or rebuild from it.
+11. `system.stateVersion = "23.05"` in `modules/system/configuration.nix` is not the installed
+    NixOS release. Leave it alone unless doing an explicit migration.
 12. **`nix build .#nixosConfigurations.<host>` fails** with `error: 'nixosConfigurations.laptop.type' is
     not a string but a set`. Use `nixos-rebuild dry-build --flake .#<host>`, or
     `nix build --impure --expr '...(getFlake (toString ./.)).nixosConfigurations.<host>.config.system.build.toplevel'`.
@@ -226,24 +249,22 @@ instead of shipping a static file, precisely because the dpms command differs pe
 
 ## Branches
 
-- `main` — the default branch on GitHub, so a fresh clone starts here. Fast-forwarded to
-  `niri` (`b53820a`); keep it that way rather than merging sideways into it.
-- `niri` — integration branch, build here; same commit as `main` today.
-- Deleted: `desktop`, `desktop-wip`, `vimtex`, `compositor-selection`. They were all ancestors
-  of `niri`, and `desktop*` predated the niri rewrite (nvidia, steam, `config.desktop.enable`
-  are on `niri` now). Do not resurrect a branch per device — that pattern is what rotted for a
-  year; see Track 1 in `TODO.md`.
+`main` is the default and integration branch for both hosts. The `niri` integration branch
+and the old device/compositor branches are retired. Keep host differences in `hosts/<host>/`,
+not in long-lived branches.
 
 ## Automated nixpkgs bump (`.github/workflows/nixpkgs-bump.yml`)
 
-Weekly (Sun 04:00 UTC) or manual `workflow_dispatch`. Never merges; you do.
+Scheduled weekly (Sun 04:00 UTC) or manual `workflow_dispatch`. Never merges; you do.
+The workflow still points `BASE` at the retired `niri` branch. See [flake maintenance](TODO.md#flake-maintenance)
+before relying on new bump PRs.
 
-1. `update`: `nix flake update` (every input) on `niri`, opens/refreshes PR `bump/nixpkgs` →
-   `niri` (label `nixpkgs-bump`) with a per-input before/after/compare table. A PR opens whenever
+1. `update`: `nix flake update` (every input) from `BASE`, opens/refreshes PR `bump/nixpkgs` →
+   `BASE` (label `nixpkgs-bump`) with a per-input before/after/compare table. A PR opens whenever
    `flake.lock` changes at all. Skips if `bump/nixpkgs` already carries fix commits, so an
    unreviewed fix is never force-reset. `adthand` pins a `cargoHash`, so its bumps may need a new hash.
 2. `build` (matrix laptop/desktop): `nothing-but-nix` frees ~100 GB for `/nix`, then flake check,
-   full `system.build.toplevel`, and `niri validate` / `Hyprland --verify-config`.
+   full `system.build.toplevel`, and validation of each host's configured compositor.
 3. `report`: one PR comment per run — **Safe to merge** or **Changes needed** — with a
    before/after version table (nixos, kernel, mesa, nvidia, niri, waybar) and the failing log tail;
    labels `safe-to-merge` / `needs-changes`.
@@ -255,6 +276,10 @@ Setup: Settings → Actions → General → "Allow GitHub Actions to create and 
 requests", and a `CLAUDE_CODE_OAUTH_TOKEN` secret (`claude setup-token`). Schedules only run
 from the default branch, so the workflow must be on `main`.
 
+Keep niri-flake's nixpkgs pin independent: forcing it to follow root nixpkgs can miss its
+binary cache. Review Niri/Mesa compatibility when the pins diverge. `pi` and `adthand`
+also keep their own nixpkgs pins.
+
 ## Verification checklist before proposing a change
 
 ```bash
@@ -264,7 +289,8 @@ nix build --no-link --print-out-paths --impure --expr 'let f = builtins.getFlake
   | xargs -r niri validate -c
 ```
 
-`.githooks/pre-push` runs the first line on every push (`git push --no-verify` to bypass).
+Enable `.githooks/pre-push` with `git config core.hooksPath .githooks` to run the first line
+on each push (`git push --no-verify` to bypass).
 
 Assertions are the fastest way to prove compositor wiring is coherent — deliberately break a
 host (`--impure --expr` with `extendModules` + `mkForce`) and check the error message names the
