@@ -3,7 +3,7 @@ pkgs.buildNpmPackage {
   pname = "pi-extensions";
   version = "1.0.0";
   src = ./.;
-  npmDepsHash = "sha256-b1VrqCeYhsT3WOlDgPAptIcFLxUXot3+8XFzEsO+ISw=";
+  npmDepsHash = "sha256-bdrUdhRb5IbhzWW56AA2PlKFCG3JefIjzmg47ps+8XQ=";
   npmFlags = [ "--legacy-peer-deps" ];
   npmRebuildFlags = [ "--ignore-scripts" ];
   dontNpmBuild = true;

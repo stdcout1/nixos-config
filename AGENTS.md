@@ -96,8 +96,9 @@ Conventions:
   `programs.pi.coding-agent.extensions` (→ repeated `--extension`). Passing the directory (not
   `dist/index.js`) matters: `package-manager.ts:resolveLocalExtensionSource` treats a directory
   as a package and `collectPackageResources` folds in the `pi` manifest's `skills`/`prompts`, so
-  the bundled 4 skills and 6 prompts load. A single file loads that one extension only
-  (verified: dir = 33 extension cmds + 6 prompts + 4 skills, `bundle/index.js` = 21 + 0 + 0).
+  the bundled 3 skills and 6 prompts load. A single file loads that one extension only
+  (verified on pi-subagents 0.90: dir = 33 extension cmds + 6 prompts + 4 skills,
+  `bundle/index.js` = 21 + 0 + 0; 0.91 dropped its bundled `pi-subagents` skill).
   Bump versions → `npm install --package-lock-only --ignore-scripts --legacy-peer-deps` →
   recompute `npmDepsHash`. `--legacy-peer-deps` is required because `@earendil-works/pi-*`,
   `typebox`, `jsdom` and `mermaid` are peer deps that pi itself provides; installing copies

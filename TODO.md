@@ -13,10 +13,6 @@ Herdr Core and the desktop app are already enabled in `modules/pi/default.nix`.
 - [ ] Give each writer its own branch and worktree. Require a handoff with the commit SHA
       and test results; an idle terminal is not a result. Review before integrating, stop
       the worker before removing its worktree, and preserve failed or dirty work.
-- [ ] Upgrade `pi-subagents` separately once `0.91.0` is published: update
-      `modules/pi/extensions/package.json`, `modules/pi/extensions/package-lock.json`,
-      and `npmDepsHash` in `modules/pi/extensions/default.nix`. Verify pstack against the
-      split tool API before switching and retest the [Opus fork fix](https://github.com/nicobailon/pi-subagents/pull/3461).
 - [ ] Decide whether Pi-native jobs also need tree rows. If so, opt in with
       `options: { machine: "local", context: "fresh" }` and `cwd` set to an existing
       worktree. Point `PI_SUBAGENT_PI_BINARY` at the same wrapped `pi` and verify the
