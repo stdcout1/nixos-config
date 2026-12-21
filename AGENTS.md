@@ -78,6 +78,7 @@ modules/nix/              user-level nix client (distributed build machines; off
 modules/pi/               pi coding agent: mcp-nixos MCP server, npm extensions/, claude+herdr,
                           pi-claude-code (git-pinned Claude subscription provider),
                           pstack (input `ppstack`; its statechart Lean/TLC paths go in sessionVariables)
+modules/pi-voice/         pi-voice dictation (desktop only): own npm project in extension/, model pinned
 modules/feynman/          feynman research agent (input fused from github:stdcout1/feynman);
                           programs.feynman.enable + preview (pandoc)
 modules/waybar/, modules/scripts/, modules/xdg/, modules/theming/, ...
@@ -246,6 +247,23 @@ Shortcut inhibit (`Mod+Shift+Escape`) and dynamic cast (`Mod+Insert`, `Mod+Shift
     `node_modules`, so Feynman names it with `--extension` on every launch; the old
     `claude-agent-sdk` preset and its `claude-bridge` provider are gone (`claude-bridge.json`
     and `~/.feynman/claude-code/claude` are dead files a machine may still carry).
+
+18. **pi-voice is a separate npm project from `modules/pi/extensions`** so the laptop never
+    builds its native code. It ships prebuilt binaries (`transcribe-cpp`'s
+    `@transcribe-cpp/linux-x64-cpu-vulkan`, `@handy-computer/recorder`, `koffi`), which
+    `autoPatchelfHook` links against libstdc++, `vulkan-loader` and `alsa-lib`. It is built from
+    **pi's** nixpkgs (`inputs.pi.inputs.nixpkgs`), not ours: the `.node` files load into pi's
+    `node`, whose glibc wins, so an `alsa-lib` from a newer nixpkgs failed with
+    `GLIBC_2.43 not found` (verified at runtime; `ldd` from the shell passes and hides it). The musl koffi
+    build and the non-Linux recorder prebuilds are deleted because nothing can satisfy them.
+    There is no CUDA provider on npm: Vulkan is the GPU path (a smoke test found
+    `Vulkan0 = RTX 4070`). The model is `parakeet-unified-en-0.6b` Q8_0, fetched by `fetchurl`
+    at the catalog's pinned HF revision and sha256. An activation script writes
+    `~/.pi/agent/pi-voice.json`, and on later switches only resets its `.model` so the user's
+    `/voice-settings` choices survive. Picking another model in `/voice-settings` downloads it
+    into `~/.cache/huggingface`, and the next switch points it back at the pinned one. Bump
+    the version → regenerate the lock and `npmDepsHash`; if the catalog's revision or sha256
+    changes, update both in `modules/pi-voice/default.nix`.
 
 ## Branches
 

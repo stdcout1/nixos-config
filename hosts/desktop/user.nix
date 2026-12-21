@@ -35,6 +35,7 @@
     minecraft.enable = true;
 
     pi.enable = true;
+    pi-voice.enable = true;
     feynman.enable = true;
   };
 }

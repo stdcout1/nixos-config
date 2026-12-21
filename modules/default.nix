@@ -40,5 +40,6 @@
     #programming
     ./nvim
     ./pi
+    ./pi-voice
   ];
 }
