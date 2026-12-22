@@ -275,8 +275,7 @@ not in long-lived branches.
 ## Automated nixpkgs bump (`.github/workflows/nixpkgs-bump.yml`)
 
 Scheduled weekly (Sun 04:00 UTC) or manual `workflow_dispatch`. Never merges; you do.
-The workflow still points `BASE` at the retired `niri` branch. See [flake maintenance](TODO.md#flake-maintenance)
-before relying on new bump PRs.
+`BASE` is `main`.
 
 1. `update`: `nix flake update` (every input) from `BASE`, opens/refreshes PR `bump/nixpkgs` →
    `BASE` (label `nixpkgs-bump`) with a per-input before/after/compare table. A PR opens whenever

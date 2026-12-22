@@ -10,14 +10,6 @@ Herdr Core and the desktop app are already enabled in `modules/pi/default.nix`.
       `--model claude-code/claude-opus-5-5`. Launch it from the parent Pi terminal with
       `hc run --bg` in a disposable worktree. Verify that Opus answers, the child appears
       under the correct parent in the Herdr agent tree, and attach and steer both work.
-- [ ] Give each writer its own branch and worktree. Require a handoff with the commit SHA
-      and test results; an idle terminal is not a result. Review before integrating, stop
-      the worker before removing its worktree, and preserve failed or dirty work.
-- [ ] Decide whether Pi-native jobs also need tree rows. If so, opt in with
-      `options: { machine: "local", context: "fresh" }` and `cwd` set to an existing
-      worktree. Point `PI_SUBAGENT_PI_BINARY` at the same wrapped `pi` and verify the
-      child starts and returns its result. [Core placement](https://github.com/nicobailon/pi-subagents/pull/3352)
-      cannot fork the parent chat or allocate a Pi-managed worktree (`worktree: true`).
 
 ## Deferred: billion-context for Claude Code
 
@@ -49,12 +41,6 @@ standalone `bili start --port 8787` with `BILI_PI_INLINE=0`,
       Opus requests and nothing compacts. Re-run the fold check and confirm the routed model id.
       If [billion-context #7542](https://github.com/ranxianglei/billion-context/pull/7542) has
       landed, drop `BILI_NON_HTTP_PROVIDERS`.
-
-## Flake maintenance
-
-- [ ] Retarget `BASE` in `.github/workflows/nixpkgs-bump.yml` from the retired `niri` branch
-      to `main`. Run it manually to verify checkout; when inputs change, confirm the PR
-      targets `main` and both host builds report results.
 
 ## Desktop smoke tests
 

@@ -18,7 +18,7 @@ permissions:
   contents: read
 
 env:
-  BASE: niri
+  BASE: main
   BRANCH: bump/nixpkgs
   NIX_CONF: |
     build-dir = /nix/build
