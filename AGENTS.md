@@ -274,7 +274,8 @@ not in long-lived branches.
 
 ## Automated nixpkgs bump (`.github/workflows/nixpkgs-bump.yml`)
 
-Scheduled weekly (Sun 04:00 UTC) or manual `workflow_dispatch`. Never merges; you do.
+Manual `workflow_dispatch` only: the weekly schedule is off until the workflow has been rerun
+by hand against `main`. Restore `schedule: cron: "0 4 * * 0"` to turn it back on. Never merges; you do.
 `BASE` is `main`.
 
 1. `update`: `nix flake update` (every input) from `BASE`, opens/refreshes PR `bump/nixpkgs` →
