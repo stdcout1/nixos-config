@@ -18,5 +18,9 @@ in
         }/bin/git-credential-libsecret";
       };
     };
+    programs.gh = {
+      enable = true;
+      gitCredentialHelper.enable = false;
+    };
   };
 }
